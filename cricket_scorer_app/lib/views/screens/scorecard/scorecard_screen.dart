@@ -71,7 +71,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
 
   void _onHubNotification() {
     if (!mounted) return;
-    final updated = widget.store.matchById(widget.match.id);
+    final updated =
+        LiveMatchTelemetryHub.instance.getLiveMatch(widget.match.id) ??
+        widget.store.matchById(widget.match.id);
     if (updated != null && updated != match) {
       setState(() {
         match = updated;
@@ -185,8 +187,10 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                           SuperOverScreen(store: store, match: match),
                     ),
                   );
-                  if (context.mounted) {
-                    (context as Element).markNeedsBuild();
+                  if (mounted) {
+                    setState(() {
+                      match = widget.store.matchById(widget.match.id) ?? match;
+                    });
                   }
                 },
               ),
@@ -203,8 +207,10 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                       ),
                     ),
                   );
-                  if (context.mounted) {
-                    (context as Element).markNeedsBuild();
+                  if (mounted) {
+                    setState(() {
+                      match = widget.store.matchById(widget.match.id) ?? match;
+                    });
                   }
                 },
               ),
@@ -426,638 +432,11 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     );
   }
 
-  Widget _bigActionButton(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-        decoration: BoxDecoration(
-          color: PitchTheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: PitchTheme.surfaceContainerLow),
-          boxShadow: PitchTheme.cardShadow,
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: PitchTheme.onSurface,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: PitchTheme.outline,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _matchHeaderCard() {
-    final date = match.dateIso.isNotEmpty ? match.dateIso : '';
-    final venue = match.venue.isNotEmpty ? match.venue : 'TBD';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PitchTheme.cardShadow,
-        border: Border.all(color: PitchTheme.surfaceContainerLow),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CaptainAvatar(store: store, teamId: match.teamAId),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '${store.teamName(match.teamAId)} vs ${store.teamName(match.teamBId)}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: PitchTheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              CaptainAvatar(store: store, teamId: match.teamBId),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (date.isNotEmpty) _metaChip(Icons.calendar_month, date),
-              _metaChip(Icons.sports_cricket, '${match.oversLimit} overs'),
-              _metaChip(Icons.location_on_outlined, venue),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Toss: ${store.teamName(match.tossWinnerId)} chose to ${match.tossDecision} first',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: PitchTheme.onSurfaceVariant,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          if (match.resultText.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: PitchTheme.secondaryContainer.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: PitchTheme.secondaryContainer.withValues(alpha: 0.8),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.emoji_events,
-                    size: 16,
-                    color: PitchTheme.onSecondaryContainer,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      match.resultText,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: PitchTheme.onSecondaryContainer,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _metaChip(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: PitchTheme.secondary),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: const TextStyle(
-              color: PitchTheme.onSurfaceVariant,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _inningsCard(InningsState inn, int idx) {
-    final ordinal = idx == 0
-        ? '1st'
-        : idx == 1
-            ? '2nd'
-            : '${idx + 1}th';
-    return Container(
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PitchTheme.cardShadow,
-        border: Border.all(color: PitchTheme.surfaceContainerLow),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
-            child: Row(
-              children: [
-                CaptainAvatar(store: store, teamId: inn.battingTeamId),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        store.teamName(inn.battingTeamId),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: PitchTheme.onSurface,
-                        ),
-                      ),
-                      Text(
-                        '$ordinal Innings',
-                        style: const TextStyle(
-                          color: PitchTheme.outline,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: PitchTheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${inn.totalRuns}/${inn.wickets} (${oversText(inn.legalBalls, inn.ballsPerOver)} ov)',
-                    style: const TextStyle(
-                      color: PitchTheme.tertiaryFixed,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          _sectionHeader(Icons.sports_cricket, 'Batting'),
-          _battingTableNew(inn),
-          const SizedBox(height: 6),
-          _sectionHeader(Icons.sports_baseball, 'Bowling'),
-          _bowlingTableNew(inn),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.handshake_outlined,
-                  size: 16,
-                  color: PitchTheme.secondary,
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'Partnerships  ',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: PitchTheme.onSurface,
-                    fontSize: 12,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    partnerships(inn).isEmpty
-                        ? '-'
-                        : partnerships(inn)
-                            .map(
-                              (p) =>
-                                  '${nameOf(p.batter1Id)} & ${nameOf(p.batter2Id)}: ${p.runs} (${p.balls})${p.unbroken ? ' *' : ''}',
-                            )
-                            .join('  \u2022  '),
-                    style: const TextStyle(
-                      color: PitchTheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionHeader(IconData icon, label) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: PitchTheme.secondary),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              color: PitchTheme.primary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tableHeaderRow(List<String> cols, List<int> flex) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      child: Row(
-        children: [
-          for (var i = 0; i < cols.length; i++)
-            Expanded(
-              flex: flex[i],
-              child: Text(
-                cols[i],
-                textAlign: i == 0 ? TextAlign.left : TextAlign.right,
-                style: const TextStyle(
-                  color: PitchTheme.outline,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _battingTableNew(InningsState inn) {
-    final batted = inn.battingXI
-        .where((pid) => inn.batting[pid]?.batted ?? false)
-        .toList();
-    final dnb = inn.battingXI
-        .where((pid) => !(inn.batting[pid]?.batted ?? false))
-        .map(nameOf)
-        .toList();
-    return Column(
-      children: [
-        _tableHeaderRow(
-          const ['Batter', 'R', 'B', '4s', '6s', 'SR'],
-          const [5, 2, 2, 2, 2, 3],
-        ),
-        for (final pid in batted) _battingRowNew(inn, pid),
-        if (dnb.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.group_outlined,
-                  size: 16,
-                  color: PitchTheme.outline,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Did not bat (${dnb.length} players): ${dnb.join(', ')}',
-                    style: const TextStyle(
-                      color: PitchTheme.outline,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-          child: Row(
-            children: [
-              const Text(
-                'Extras: ',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: PitchTheme.onSurface,
-                  fontSize: 12,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  '${inn.extrasTotal} (wd ${inn.widesRuns}, nb ${inn.noBallRuns}, b ${inn.byeRuns}, lb ${inn.legByeRuns})',
-                  style: const TextStyle(
-                    color: PitchTheme.onSurfaceVariant,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _battingRowNew(InningsState inn, String pid) {
-    final f = inn.batting[pid]!;
-    final sr = f.balls == 0
-        ? '-'
-        : (f.runs * 100 / f.balls).toStringAsFixed(1);
-    final pl = store.findPlayer(pid);
-    final rowPhoto = store.photoForPlayer(pid);
-    final figures = [
-      '${f.runs}',
-      '${f.balls}',
-      '${f.fours}',
-      '${f.sixes}',
-      sr,
-    ];
-    return Builder(
-      builder: (context) => InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ProfileScreen(
-              store: store,
-              playerId: pid,
-              playerName: nameOf(pid),
-            ),
-          ),
-        ),
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: Row(
-                  children: [
-                    PlayerAvatar(
-                      photoBase64: rowPhoto.isEmpty ? null : rowPhoto,
-                      role: pl?.role ?? 'Batter',
-                      name: nameOf(pid),
-                      radius: 14,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  nameOf(pid),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: PitchTheme.onSurface,
-                                    fontWeight: (inn.strikerId == pid && !f.out)
-                                        ? FontWeight.w900
-                                        : FontWeight.w700,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                              if (inn.strikerId == pid && !f.out && match.status == 'live') ...[
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.sports_cricket,
-                                  size: 13,
-                                  color: PitchTheme.secondary,
-                                ),
-                              ],
-                            ],
-                          ),
-                          Text(
-                            batFigStatusText(f, nameOf),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight:
-                                  f.out ? FontWeight.w500 : FontWeight.w700,
-                              color: f.out
-                                  ? PitchTheme.outline
-                                  : PitchTheme.secondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (var i = 0; i < figures.length; i++)
-                Expanded(
-                  flex: i == 4 ? 3 : 2,
-                  child: Text(
-                    figures[i],
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      color: i == 0
-                          ? PitchTheme.onSurface
-                          : PitchTheme.onSurfaceVariant,
-                      fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w500,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _bowlingTableNew(InningsState inn) {
-    final bowlers = inn.bowling.keys
-        .where((pid) {
-          final f = inn.bowling[pid]!;
-          return f.legalBalls > 0 || f.wides > 0 || f.noBalls > 0;
-        })
-        .toList();
-    return Column(
-      children: [
-        _tableHeaderRow(
-          const ['Bowler', 'O', 'M', 'R', 'W', 'Econ'],
-          const [5, 2, 2, 2, 2, 3],
-        ),
-        for (final pid in bowlers) _bowlingRowNew(inn, pid),
-        const SizedBox(height: 4),
-      ],
-    );
-  }
-
-  Widget _bowlingRowNew(InningsState inn, String pid) {
-    final f = inn.bowling[pid]!;
-    final econ = f.legalBalls == 0
-        ? '-'
-        : (f.runs * inn.ballsPerOver / f.legalBalls).toStringAsFixed(2);
-    final pl = store.findPlayer(pid);
-    final rowPhoto = store.photoForPlayer(pid);
-    final figures = [
-      oversText(f.legalBalls, inn.ballsPerOver),
-      '${f.maidens}',
-      '${f.runs}',
-      '${f.wickets}',
-      econ,
-    ];
-    return Builder(
-      builder: (context) => InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ProfileScreen(
-              store: store,
-              playerId: pid,
-              playerName: nameOf(pid),
-            ),
-          ),
-        ),
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: Row(
-                  children: [
-                    PlayerAvatar(
-                      photoBase64: rowPhoto.isEmpty ? null : rowPhoto,
-                      role: pl?.role ?? 'Bowler',
-                      name: nameOf(pid),
-                      radius: 14,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        nameOf(pid),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: PitchTheme.onSurface,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (var i = 0; i < figures.length; i++)
-                Expanded(
-                  flex: i == 4 ? 3 : 2,
-                  child: Text(
-                    figures[i],
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      color: i == 3 && f.wickets > 0
-                          ? PitchTheme.error
-                          : PitchTheme.onSurfaceVariant,
-                      fontWeight: i == 3 && f.wickets > 0
-                          ? FontWeight.w800
-                          : FontWeight.w500,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   // ---------------- Stats tab (charts) ----------------
 
   Widget _chartsTab() {
-    if (match.innings.isEmpty) {
+    if (match.innings.isEmpty ||
+        (match.innings.first.legalBalls == 0 && match.innings.first.events.isEmpty)) {
       return const Center(
         child: Text(
           'No data yet.',
@@ -1073,17 +452,12 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       children: [
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: PitchTheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: PitchTheme.cardShadow,
-            border: Border.all(color: PitchTheme.surfaceContainerLow),
-          ),
+          decoration: PitchTheme.cardDecoration(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Runs Comparison (worm)',
+                'Runs Comparison (Worm)',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 15,
@@ -1103,12 +477,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: PitchTheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: PitchTheme.cardShadow,
-            border: Border.all(color: PitchTheme.surfaceContainerLow),
-          ),
+          decoration: PitchTheme.cardDecoration(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1133,12 +502,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: PitchTheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: PitchTheme.cardShadow,
-            border: Border.all(color: PitchTheme.surfaceContainerLow),
-          ),
+          decoration: PitchTheme.cardDecoration(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

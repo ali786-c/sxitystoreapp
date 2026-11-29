@@ -381,9 +381,12 @@ class _SuperStarsTabState extends State<_SuperStarsTab> {
                           color: Colors.black.withValues(alpha: 0.35),
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: const Text(
-                          'Score balls to unlock Super Stars on the pitch',
-                          style: TextStyle(
+                        child: Text(
+                          _filter == 0
+                              ? 'Score balls to unlock Super Stars on the pitch'
+                              : 'No Super Stars yet for ${_filter == 1 ? teamAName : teamBName}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
@@ -495,9 +498,11 @@ class _SuperStarsTabState extends State<_SuperStarsTab> {
     return InkWell(
       onTap: () => _showPlayerBreakdown(star),
       borderRadius: BorderRadius.circular(14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
           SizedBox(
             width: 112,
             height: 78,
@@ -585,6 +590,7 @@ class _SuperStarsTabState extends State<_SuperStarsTab> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

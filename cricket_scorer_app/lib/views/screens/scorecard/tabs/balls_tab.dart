@@ -37,13 +37,6 @@ class _BallsTabState extends State<_BallsTab> {
     if (inningsIdx >= match.innings.length) inningsIdx = 0;
     final inn = match.innings[inningsIdx];
     final bpo = inn.ballsPerOver;
-    final totalOvers = inn.legalBalls == 0
-        ? 0
-        : ((inn.legalBalls - 1) ~/ bpo) + 1;
-    final selOver =
-        (overIdx == null || overIdx! >= totalOvers || overIdx! < 0)
-            ? totalOvers - 1
-            : overIdx!;
 
     var legalBefore = 0;
     final numbered = <_NumberedBall>[];
@@ -53,6 +46,11 @@ class _BallsTabState extends State<_BallsTab> {
       numbered.add(_NumberedBall(e, overNo, ballNo));
       if (e.legalBall) legalBefore++;
     }
+    final totalOvers = numbered.isEmpty ? 0 : numbered.last.overNo + 1;
+    final selOver =
+        (overIdx == null || overIdx! >= totalOvers || overIdx! < 0)
+            ? totalOvers - 1
+            : overIdx!;
     final overEvents = numbered.where((n) => n.overNo == selOver).toList();
 
     return ListView(
@@ -140,7 +138,7 @@ class _BallsTabState extends State<_BallsTab> {
                             for (var o = 0; o < totalOvers; o++)
                               DropdownMenuItem(
                                 value: o,
-                                child: Text('Over $o'),
+                                child: Text('Over ${o + 1}'),
                               ),
                           ],
                           onChanged: (v) => setState(() => overIdx = v),

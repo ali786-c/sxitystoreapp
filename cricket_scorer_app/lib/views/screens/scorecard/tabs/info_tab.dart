@@ -24,32 +24,43 @@ class _InfoTabState extends State<_InfoTab> {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
-        SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 0, label: Text('INFO')),
-            ButtonSegment(value: 1, label: Text('SQUAD')),
-            ButtonSegment(value: 2, label: Text('COMPARE')),
-            ButtonSegment(value: 3, label: Text('H2H')),
-          ],
-          selected: {section},
-          onSelectionChanged: (s) => setState(() => section = s.first),
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            backgroundColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.selected)) {
-                return PitchTheme.primaryContainer;
-              }
-              return PitchTheme.surfaceContainerLowest;
-            }),
-            foregroundColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.selected)) {
-                return PitchTheme.tertiaryFixed;
-              }
-              return PitchTheme.onSurface;
-            }),
-            textStyle: const WidgetStatePropertyAll(
-              TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-            ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              for (final item in const [
+                (0, 'INFO'),
+                (1, 'SQUAD'),
+                (2, 'COMPARE'),
+                (3, 'H2H'),
+              ]) ...[
+                if (item.$1 > 0) const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text(item.$2),
+                  selected: section == item.$1,
+                  onSelected: (_) => setState(() => section = item.$1),
+                  selectedColor: PitchTheme.sportsEmerald,
+                  backgroundColor: PitchTheme.surfaceContainerLow,
+                  side: BorderSide(
+                    color: section == item.$1
+                        ? PitchTheme.sportsEmerald
+                        : PitchTheme.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: section == item.$1
+                        ? Colors.white
+                        : PitchTheme.onSurfaceVariant,
+                  ),
+                  showCheckmark: false,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 14),
@@ -67,10 +78,12 @@ class _InfoTabState extends State<_InfoTab> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 120,
+        Expanded(
+          flex: 2,
           child: Text(
             k,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: PitchTheme.outline,
               fontSize: 13,
@@ -78,9 +91,13 @@ class _InfoTabState extends State<_InfoTab> {
             ),
           ),
         ),
+        const SizedBox(width: 8),
         Expanded(
+          flex: 3,
           child: Text(
             v,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 13,
@@ -101,12 +118,7 @@ class _InfoTabState extends State<_InfoTab> {
         ? match.xiA.length
         : match.xiB.length;
     return Container(
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PitchTheme.cardShadow,
-        border: Border.all(color: PitchTheme.surfaceContainerLow),
-      ),
+      decoration: PitchTheme.cardDecoration(),
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,12 +264,7 @@ class _InfoTabState extends State<_InfoTab> {
       ),
     );
     return Container(
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PitchTheme.cardShadow,
-        border: Border.all(color: PitchTheme.surfaceContainerLow),
-      ),
+      decoration: PitchTheme.cardDecoration(),
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
@@ -323,12 +330,7 @@ class _InfoTabState extends State<_InfoTab> {
   Widget _h2hSection() {
     final h = headToHead(store.matches, match.teamAId, match.teamBId);
     return Container(
-      decoration: BoxDecoration(
-        color: PitchTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PitchTheme.cardShadow,
-        border: Border.all(color: PitchTheme.surfaceContainerLow),
-      ),
+      decoration: PitchTheme.cardDecoration(),
       padding: const EdgeInsets.all(18),
       child: Column(
         children: [
