@@ -435,6 +435,24 @@ class _HomeScreenState extends State<HomeScreen>
             !_isFeedListEqual(_remoteRecent, recentList);
 
         if (feedChanged) {
+          unawaited(LiveMatchTelemetryHub.instance.cacheTeamMetaList([
+            for (final rm in [...liveList, ...recentList]) ...[
+              if (rm.teamAId.isNotEmpty && rm.teamAName.isNotEmpty)
+                {
+                  'id': rm.teamAId,
+                  'name': rm.teamAName,
+                  'logo': rm.teamALogo,
+                  'shortCode': rm.teamACode,
+                },
+              if (rm.teamBId.isNotEmpty && rm.teamBName.isNotEmpty)
+                {
+                  'id': rm.teamBId,
+                  'name': rm.teamBName,
+                  'logo': rm.teamBLogo,
+                  'shortCode': rm.teamBCode,
+                },
+            ],
+          ]));
           setState(() {
             _remoteLive = liveList;
             _remoteRecent = recentList;

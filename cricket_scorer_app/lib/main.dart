@@ -219,8 +219,8 @@ class _SplashGateState extends State<SplashGate> with WidgetsBindingObserver {
 
       runDailyAutoBackup(store);
 
-      // Start Realtime Match Telemetry Hub (syncs live scores & flushes offline outbox)
-      unawaited(LiveMatchTelemetryHub.instance.init(store));
+      // Start Realtime Match Telemetry Hub (restores cached remote teams & flushes offline outbox)
+      await LiveMatchTelemetryHub.instance.init(store);
     } catch (_) {
       // Launch hardening: a failure during boot (corrupt local
 

@@ -17,6 +17,7 @@ class LiveMatchTelemetryHub extends ChangeNotifier {
   LiveMatchTelemetryHub._internal();
 
   static const String _kOutboxPrefKey = 'stumps_live_outbox_queue_v1';
+  static const String _kRemoteTeamsCacheKey = 'stumps_remote_teams_cache_v1';
 
   Store? _store;
   final CpanelApiClient _apiClient = CpanelApiClient();
@@ -64,6 +65,7 @@ class LiveMatchTelemetryHub extends ChangeNotifier {
   Future<void> init(Store store) async {
     _store = store;
     await _apiClient.init();
+    await _restoreRemoteTeamsCache(store);
     await _loadPersistedOutbox();
     _startNetworkHeartbeat();
 
@@ -72,6 +74,65 @@ class LiveMatchTelemetryHub extends ChangeNotifier {
       _watchedMatchIds.addAll(localLive);
       _startBackgroundPolling();
     }
+  }
+
+  Future<void> _restoreRemoteTeamsCache(Store store) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kRemoteTeamsCacheKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      for (final entry in decoded.entries) {
+        if (entry.value is! Map) continue;
+        final m = Map<String, dynamic>.from(entry.value as Map);
+        final tid = (m['id'] ?? entry.key).toString();
+        final tname = (m['name'] ?? '').toString();
+        if (tid.isEmpty || tname.isEmpty) continue;
+        if (store.teamById(tid) == null) {
+          store.teams.add(Team(
+            id: tid,
+            name: tname,
+            logo: (m['logo'] ?? '').toString(),
+            shortCode: (m['shortCode'] ?? '').toString(),
+          ));
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> cacheTeamMetaList(List<Map<String, String>> items) async {
+    if (items.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kRemoteTeamsCacheKey);
+      final Map<String, dynamic> map =
+          (raw != null && raw.isNotEmpty) ? Map<String, dynamic>.from(jsonDecode(raw) as Map) : {};
+      var changed = false;
+      for (final item in items) {
+        final id = (item['id'] ?? '').trim();
+        final name = (item['name'] ?? '').trim();
+        if (id.isEmpty || name.isEmpty || name == 'Team A' || name == 'Team B') continue;
+        final logo = (item['logo'] ?? '').trim();
+        final code = (item['shortCode'] ?? '').trim();
+        final prev = map[id] is Map ? Map<String, dynamic>.from(map[id] as Map) : null;
+        if (prev == null ||
+            prev['name'] != name ||
+            (logo.isNotEmpty && prev['logo'] != logo) ||
+            (code.isNotEmpty && prev['shortCode'] != code)) {
+          map[id] = {
+            'id': id,
+            'name': name,
+            'logo': logo.isNotEmpty ? logo : (prev?['logo'] ?? ''),
+            'shortCode': code.isNotEmpty ? code : (prev?['shortCode'] ?? ''),
+          };
+          changed = true;
+        }
+      }
+      if (changed) {
+        await prefs.setString(_kRemoteTeamsCacheKey, jsonEncode(map));
+      }
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------------------
@@ -425,6 +486,16 @@ class LiveMatchTelemetryHub extends ChangeNotifier {
                   logo: tLogo,
                   shortCode: tCode,
                 ));
+              }
+              if (tId.isNotEmpty && tName.isNotEmpty) {
+                unawaited(cacheTeamMetaList([
+                  {
+                    'id': tId,
+                    'name': tName,
+                    'logo': tLogo,
+                    'shortCode': tCode,
+                  }
+                ]));
               }
             }
           }
