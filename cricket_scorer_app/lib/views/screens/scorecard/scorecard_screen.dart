@@ -2384,167 +2384,798 @@ class _SummaryTab extends StatelessWidget {
 
 // ---------------- Super Stars tab ----------------
 
-class _SuperStarsTab extends StatelessWidget {
+class _SuperStarEntry {
+  final String playerId;
+  final String name;
+  final String teamId;
+  final bool isTeamA;
+  final double rating;
+  final int runs;
+  final int balls;
+  final int fours;
+  final int sixes;
+  final int wickets;
+  final int bowlRuns;
+  final int bowlBalls;
+
+  const _SuperStarEntry({
+    required this.playerId,
+    required this.name,
+    required this.teamId,
+    required this.isTeamA,
+    required this.rating,
+    required this.runs,
+    required this.balls,
+    required this.fours,
+    required this.sixes,
+    required this.wickets,
+    required this.bowlRuns,
+    required this.bowlBalls,
+  });
+}
+
+class _SuperStarsTab extends StatefulWidget {
   final Store store;
   final Match match;
   const _SuperStarsTab({required this.store, required this.match});
 
-  String nameOf(String id) => store.playerName(id);
-
-  String _teamOf(String playerId) {
-    for (final t in store.teams) {
-      if (t.players.any((p) => p.id == playerId)) return t.name;
-    }
-    return '';
-  }
-
   @override
-  Widget build(BuildContext context) {
+  State<_SuperStarsTab> createState() => _SuperStarsTabState();
+}
+
+class _SuperStarsTabState extends State<_SuperStarsTab> {
+  // 0 = All Players, 1 = Team A, 2 = Team B
+  int _filter = 0;
+
+  List<_SuperStarEntry> _computeEntries() {
+    final store = widget.store;
+    final match = widget.match;
+    final teamA = store.teamById(match.teamAId);
+    final teamB = store.teamById(match.teamBId);
+
     final runs = <String, int>{};
     final balls = <String, int>{};
+    final fours = <String, int>{};
+    final sixes = <String, int>{};
     final wkts = <String, int>{};
+    final maidens = <String, int>{};
     final bowlRuns = <String, int>{};
+    final bowlBalls = <String, int>{};
+    final fieldPts = <String, double>{};
+    final teamMap = <String, String>{};
+
+    for (final pid in match.xiA) {
+      teamMap[pid] = match.teamAId;
+    }
+    for (final pid in match.xiB) {
+      teamMap[pid] = match.teamBId;
+    }
+    if (teamA != null) {
+      for (final p in teamA.players) {
+        teamMap.putIfAbsent(p.id, () => match.teamAId);
+      }
+    }
+    if (teamB != null) {
+      for (final p in teamB.players) {
+        teamMap.putIfAbsent(p.id, () => match.teamBId);
+      }
+    }
+
     for (final inn in match.innings) {
       inn.batting.forEach((pid, f) {
         if (!f.batted) return;
+        teamMap.putIfAbsent(pid, () => inn.battingTeamId);
         runs[pid] = (runs[pid] ?? 0) + f.runs;
         balls[pid] = (balls[pid] ?? 0) + f.balls;
+        fours[pid] = (fours[pid] ?? 0) + f.fours;
+        sixes[pid] = (sixes[pid] ?? 0) + f.sixes;
       });
       inn.bowling.forEach((pid, f) {
-        if (f.legalBalls == 0) return;
+        if (f.legalBalls == 0 && f.wides == 0 && f.noBalls == 0) return;
+        teamMap.putIfAbsent(pid, () => inn.bowlingTeamId);
         wkts[pid] = (wkts[pid] ?? 0) + f.wickets;
+        maidens[pid] = (maidens[pid] ?? 0) + f.maidens;
         bowlRuns[pid] = (bowlRuns[pid] ?? 0) + f.runs;
+        bowlBalls[pid] = (bowlBalls[pid] ?? 0) + f.legalBalls;
       });
+      for (final ev in inn.events) {
+        if (ev.isWicket && ev.fielderId.isNotEmpty) {
+          fieldPts[ev.fielderId] = (fieldPts[ev.fielderId] ?? 0) + 0.35;
+        }
+      }
     }
-    final topBat = runs.keys.toList()
-      ..sort((a, b) => runs[b]!.compareTo(runs[a]!));
-    final topBowl = wkts.keys.toList()
-      ..sort((a, b) {
-        if (wkts[b] != wkts[a]) return wkts[b]!.compareTo(wkts[a]!);
-        return bowlRuns[a]!.compareTo(bowlRuns[b]!);
-      });
 
-    Widget starCard(int rank, String pid, String figure, String sub) {
-      final medalColors = [
-        const Color(0xFFFFD700), // Gold
-        const Color(0xFF90A4AE), // Silver
-        const Color(0xFFB87333), // Bronze
-      ];
-      final rankColor = rank <= 3 ? medalColors[rank - 1] : PitchTheme.surfaceContainerLow;
-      final rankTextColor = rank <= 3 ? Colors.white : PitchTheme.primary;
-      return Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: PitchTheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: PitchTheme.cardShadow,
-          border: Border.all(color: PitchTheme.surfaceContainerLow),
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: rankColor,
-              child: Text(
-                '$rank',
-                style: TextStyle(
-                  color: rankTextColor,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final allIds = <String>{
+      ...runs.keys,
+      ...wkts.keys,
+      ...fieldPts.keys,
+    };
+
+    final entries = <_SuperStarEntry>[];
+    for (final pid in allIds) {
+      final r = runs[pid] ?? 0;
+      final b = balls[pid] ?? 0;
+      final f4 = fours[pid] ?? 0;
+      final s6 = sixes[pid] ?? 0;
+      final w = wkts[pid] ?? 0;
+      final m = maidens[pid] ?? 0;
+      final br = bowlRuns[pid] ?? 0;
+      final bb = bowlBalls[pid] ?? 0;
+      final fp = fieldPts[pid] ?? 0.0;
+
+      double pts = 0.4; // Base participation
+      pts += r * 0.06 + f4 * 0.12 + s6 * 0.22;
+      if (r >= 50) {
+        pts += 0.8;
+      } else if (r >= 30) {
+        pts += 0.4;
+      }
+      pts += w * 0.95 + m * 0.3;
+      if (bb >= 6 && (br * 6 / bb) < 6.0) {
+        pts += 0.35;
+      }
+      pts += fp;
+      final clamped = pts.clamp(0.5, 9.9);
+
+      final tid = teamMap[pid] ?? match.teamAId;
+      entries.add(_SuperStarEntry(
+        playerId: pid,
+        name: store.playerName(pid),
+        teamId: tid,
+        isTeamA: tid == match.teamAId,
+        rating: double.parse(clamped.toStringAsFixed(1)),
+        runs: r,
+        balls: b,
+        fours: f4,
+        sixes: s6,
+        wickets: w,
+        bowlRuns: br,
+        bowlBalls: bb,
+      ));
+    }
+
+    entries.sort((a, b) => b.rating.compareTo(a.rating));
+    return entries;
+  }
+
+  void _showPlayerDetailSheet(_SuperStarEntry e) {
+    final teamName = widget.store.teamName(e.teamId);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: PitchTheme.cardBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    nameOf(pid),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: PitchTheme.onSurface,
-                      fontSize: 14,
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: CustomPaint(
+                      painter: _JerseyPainter(isTeamA: e.isTeamA),
                     ),
                   ),
-                  Text(
-                    '${_teamOf(pid)}${sub.isNotEmpty ? '  •  $sub' : ''}',
-                    style: const TextStyle(
-                      color: PitchTheme.outline,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.name,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: PitchTheme.slateHeading,
+                          ),
+                        ),
+                        Text(
+                          teamName,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: PitchTheme.slateSubdued,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4CAF50),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          e.rating.toStringAsFixed(1),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.star, color: Color(0xFFFDE047), size: 15),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _statBox('Batting', '${e.runs} (${e.balls})'),
+                  const SizedBox(width: 8),
+                  _statBox('4s / 6s', '${e.fours} / ${e.sixes}'),
+                  const SizedBox(width: 8),
+                  _statBox('Bowling', '${e.wickets}/${e.bowlRuns} (${e.bowlBalls ~/ 6}.${e.bowlBalls % 6})'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ProfileScreen(
+                          store: widget.store,
+                          playerId: e.playerId,
+                          playerName: e.name,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('View Career Profile'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statBox(String label, String val) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        decoration: PitchTheme.subtleSurfaceDecoration(),
+        child: Column(
+          children: [
             Text(
-              figure,
+              label,
               style: const TextStyle(
-                color: PitchTheme.secondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: PitchTheme.slateSubdued,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              val,
+              style: const TextStyle(
+                fontSize: 13,
                 fontWeight: FontWeight.w900,
-                fontSize: 15,
+                color: PitchTheme.slateHeading,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showRatingInfo() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Super Stars Rating'),
+        content: const Text(
+          'Players are ranked on a live 0.5–9.9 impact scale based on runs scored, boundaries (4s & 6s), strike milestones, wickets taken, maidens, economy rate, and fielding dismissals.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allEntries = _computeEntries();
+    final filtered = _filter == 0
+        ? allEntries
+        : allEntries.where((e) => _filter == 1 ? e.isTeamA : !e.isTeamA).toList();
+
+    final teamAName = widget.store.teamName(widget.match.teamAId).toUpperCase();
+    final teamBName = widget.store.teamName(widget.match.teamBId).toUpperCase();
+    final top5 = filtered.take(5).toList();
+    final rest = filtered.length > 5 ? filtered.sublist(5) : <_SuperStarEntry>[];
+
+    return ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.all(12),
+      children: [
+        // ── Lush Cricket Pitch Card ──
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF3E8E35), Color(0xFF286B27)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(painter: _CricketFieldPainter()),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
+                  child: Column(
+                    children: [
+                      // Filter Pills Row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _filterPill(
+                              label: 'All Players',
+                              selected: _filter == 0,
+                              accentColor: null,
+                              onTap: () => setState(() => _filter = 0),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _filterPill(
+                              label: teamAName,
+                              selected: _filter == 1,
+                              accentColor: const Color(0xFFDC2626),
+                              onTap: () => setState(() => _filter = 1),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _filterPill(
+                              label: teamBName,
+                              selected: _filter == 2,
+                              accentColor: const Color(0xFF2563EB),
+                              onTap: () => setState(() => _filter = 2),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: InkWell(
+                          onTap: _showRatingInfo,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: Colors.white.withValues(alpha: 0.75),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (top5.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 80),
+                          child: Text(
+                            'Score a ball to see Super Stars on the pitch.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      else ...[
+                        // Rank #1 MVP (Top Center)
+                        _jerseyNode(top5[0], isMvp: true),
+                        if (top5.length > 1) ...[
+                          const SizedBox(height: 22),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              Expanded(child: Center(child: _jerseyNode(top5[1]))),
+                              if (top5.length > 2)
+                                Expanded(child: Center(child: _jerseyNode(top5[2])))
+                              else
+                                const Spacer(),
+                            ],
+                          ),
+                        ],
+                        if (top5.length > 3) ...[
+                          const SizedBox(height: 22),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              Expanded(child: Center(child: _jerseyNode(top5[3]))),
+                              if (top5.length > 4)
+                                Expanded(child: Center(child: _jerseyNode(top5[4])))
+                              else
+                                const Spacer(),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // ── Remaining Players (#6+) ──
+        if (rest.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            decoration: PitchTheme.cardDecoration(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(14, 12, 14, 8),
+                  child: Text(
+                    'MORE PERFORMERS',
+                    style: PitchTheme.sectionHeaderStyle,
+                  ),
+                ),
+                const Divider(height: 1, color: PitchTheme.hairlineBorder),
+                for (var i = 0; i < rest.length; i++) ...[
+                  ListTile(
+                    onTap: () => _showPlayerDetailSheet(rest[i]),
+                    leading: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: CustomPaint(
+                        painter: _JerseyPainter(isTeamA: rest[i].isTeamA),
+                      ),
+                    ),
+                    title: Text(
+                      '${i + 6}. ${rest[i].name}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: PitchTheme.slateHeading,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${rest[i].runs} (${rest[i].balls})  •  ${rest[i].wickets}/${rest[i].bowlRuns}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: PitchTheme.slateSubdued,
+                      ),
+                    ),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: PitchTheme.sportsEmeraldLight,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        rest[i].rating.toStringAsFixed(1),
+                        style: const TextStyle(
+                          color: PitchTheme.sportsEmerald,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (i < rest.length - 1)
+                    const Divider(height: 1, color: PitchTheme.hairlineBorder),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _filterPill({
+    required String label,
+    required bool selected,
+    required Color? accentColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 34,
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFFB7E1A1)
+              : const Color(0xFF1F4E22).withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected
+                ? Colors.white.withValues(alpha: 0.7)
+                : Colors.white.withValues(alpha: 0.2),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            if (accentColor != null)
+              Container(
+                width: 6,
+                height: double.infinity,
+                decoration: BoxDecoration(
+                  color: accentColor,
+                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(7)),
+                ),
+              ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? const Color(0xFF0F2E12) : Colors.white,
+                  ),
+                ),
               ),
             ),
           ],
         ),
-      );
-    }
-
-    return ListView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Top Batters',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: PitchTheme.primary,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (topBat.isEmpty)
-          const Text(
-            'No batting yet.',
-            style: TextStyle(color: PitchTheme.outline),
-          ),
-        for (var i = 0; i < topBat.take(3).length; i++)
-          starCard(
-            i + 1,
-            topBat[i],
-            '${runs[topBat[i]]} (${balls[topBat[i]]})',
-            balls[topBat[i]]! > 0
-                ? 'SR ${(runs[topBat[i]]! * 100 / balls[topBat[i]]!).toStringAsFixed(1)}'
-                : '',
-          ),
-        const SizedBox(height: 16),
-        const Text(
-          'Top Bowlers',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: PitchTheme.primary,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (topBowl.isEmpty)
-          const Text(
-            'No bowling yet.',
-            style: TextStyle(color: PitchTheme.outline),
-          ),
-        for (var i = 0; i < topBowl.take(3).length; i++)
-          starCard(
-            i + 1,
-            topBowl[i],
-            '${wkts[topBowl[i]]} wkts',
-            '${bowlRuns[topBowl[i]]} runs conceded',
-          ),
-        const SizedBox(height: 24),
-      ],
+      ),
     );
   }
+
+  Widget _jerseyNode(_SuperStarEntry e, {bool isMvp = false}) {
+    return InkWell(
+      onTap: () => _showPlayerDetailSheet(e),
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 96,
+            height: 70,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  bottom: 0,
+                  child: SizedBox(
+                    width: 66,
+                    height: 62,
+                    child: CustomPaint(
+                      painter: _JerseyPainter(isTeamA: e.isTeamA),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF53B847),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1.5),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          e.rating.toStringAsFixed(1),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        if (isMvp) ...[
+                          const SizedBox(width: 3),
+                          const Icon(Icons.star, color: Color(0xFFFACC15), size: 13),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            constraints: const BoxConstraints(minWidth: 82, maxWidth: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.22),
+                width: 0.8,
+              ),
+            ),
+            child: Text(
+              e.name,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Draws the mowed grass stripes, 30-yard oval ring, and center cricket pitch
+class _CricketFieldPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Subtle horizontal mowed turf bands
+    final stripePaint = Paint()..color = Colors.white.withValues(alpha: 0.035);
+    const stripeCount = 14;
+    final stripeH = h / stripeCount;
+    for (var i = 0; i < stripeCount; i += 2) {
+      canvas.drawRect(Rect.fromLTWH(0, i * stripeH, w, stripeH), stripePaint);
+    }
+
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    // Outer stadium oval
+    final outerRect = Rect.fromLTWH(w * 0.06, h * 0.09, w * 0.88, h * 0.86);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(outerRect, Radius.circular(w * 0.42)),
+      linePaint,
+    );
+
+    // Inner 30-yard oval
+    final innerRect = Rect.fromLTWH(w * 0.16, h * 0.19, w * 0.68, h * 0.66);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(innerRect, Radius.circular(w * 0.32)),
+      linePaint,
+    );
+
+    // Center cricket pitch rectangle
+    final pitchRect = Rect.fromCenter(
+      center: Offset(w * 0.5, h * 0.53),
+      width: w * 0.18,
+      height: h * 0.24,
+    );
+    canvas.drawRect(
+      pitchRect,
+      Paint()..color = const Color(0xFFD6C99E).withValues(alpha: 0.24),
+    );
+    canvas.drawRect(pitchRect, linePaint);
+
+    // Batting creases
+    canvas.drawLine(
+      Offset(pitchRect.left - 6, pitchRect.top + pitchRect.height * 0.16),
+      Offset(pitchRect.right + 6, pitchRect.top + pitchRect.height * 0.16),
+      linePaint,
+    );
+    canvas.drawLine(
+      Offset(pitchRect.left - 6, pitchRect.bottom - pitchRect.height * 0.16),
+      Offset(pitchRect.right + 6, pitchRect.bottom - pitchRect.height * 0.16),
+      linePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Draws a crisp cricket jersey silhouette (Red for Team A, Blue for Team B)
+class _JerseyPainter extends CustomPainter {
+  final bool isTeamA;
+  const _JerseyPainter({required this.isTeamA});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final body = Path()
+      ..moveTo(w * 0.34, h * 0.06)
+      ..quadraticBezierTo(w * 0.50, h * 0.17, w * 0.66, h * 0.06)
+      ..lineTo(w * 0.80, h * 0.13)
+      ..lineTo(w * 0.96, h * 0.38)
+      ..lineTo(w * 0.80, h * 0.47)
+      ..lineTo(w * 0.74, h * 0.36)
+      ..lineTo(w * 0.74, h * 0.94)
+      ..lineTo(w * 0.26, h * 0.94)
+      ..lineTo(w * 0.26, h * 0.36)
+      ..lineTo(w * 0.20, h * 0.47)
+      ..lineTo(w * 0.04, h * 0.38)
+      ..lineTo(w * 0.20, h * 0.13)
+      ..close();
+
+    canvas.drawShadow(body, Colors.black.withValues(alpha: 0.4), 4, true);
+
+    final colors = isTeamA
+        ? const [Color(0xFFDC2626), Color(0xFF7F1D1D)]
+        : const [Color(0xFF2563EB), Color(0xFF1E3A8A)];
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        colors: colors,
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ).createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawPath(body, fillPaint);
+
+    // Subtle vertical athletic stripes on torso
+    canvas.save();
+    canvas.clipPath(body);
+    final stripe = Paint()..color = Colors.white.withValues(alpha: 0.08);
+    for (var x = 0.34; x <= 0.66; x += 0.08) {
+      canvas.drawRect(Rect.fromLTWH(w * x, h * 0.22, w * 0.025, h * 0.72), stripe);
+    }
+    canvas.restore();
+
+    // Collar trim
+    final collar = Paint()
+      ..color = Colors.white.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.34, h * 0.06)
+        ..quadraticBezierTo(w * 0.50, h * 0.18, w * 0.66, h * 0.06),
+      collar,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _JerseyPainter oldDelegate) =>
+      oldDelegate.isTeamA != isTeamA;
 }
 
 // ---------------- Balls tab (commentary) ----------------
