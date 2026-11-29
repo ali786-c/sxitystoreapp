@@ -1767,6 +1767,52 @@ class _SummaryTab extends StatelessWidget {
                 ),
             ],
           ],
+          if (activeInn != null && activeInn.fallOfWickets.isNotEmpty) ...[
+            const Divider(height: 22, color: PitchTheme.hairlineBorder),
+            const Text(
+              'Fall of Wickets',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: PitchTheme.slateHeading,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text.rich(
+              TextSpan(
+                children: [
+                  for (var i = 0; i < activeInn.fallOfWickets.length; i++) ...[
+                    if (i > 0)
+                      const TextSpan(
+                        text: '  •  ',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: PitchTheme.slateSubdued,
+                        ),
+                      ),
+                    TextSpan(
+                      text:
+                          '${activeInn.fallOfWickets[i].runs}/${activeInn.fallOfWickets[i].wicketNo}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: PitchTheme.slateHeading,
+                      ),
+                    ),
+                    TextSpan(
+                      text:
+                          ' (${nameOf(activeInn.fallOfWickets[i].playerId)}, ${activeInn.fallOfWickets[i].overText} ov)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: PitchTheme.slateSubdued,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -4038,6 +4084,8 @@ class _ScorecardTabBodyState extends State<_ScorecardTabBody> {
                     _buildBattingSection(context, inn, store, match, nameOf),
                     const SizedBox(height: 12),
                     _buildBowlingSection(context, inn, store, nameOf),
+                    const SizedBox(height: 12),
+                    _buildPartnershipsSection(inn, nameOf),
                   ],
                 ),
         ),
@@ -4345,6 +4393,67 @@ class _ScorecardTabBodyState extends State<_ScorecardTabBody> {
               },
             ),
             if (i < bowlers.length - 1)
+              const Divider(height: 1, color: PitchTheme.hairlineBorder),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPartnershipsSection(
+    InningsState inn,
+    String Function(String) nameOf,
+  ) {
+    final list = partnerships(inn);
+    return Container(
+      decoration: PitchTheme.cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _scHeaderRow('Partnerships', const ['Runs (Balls)']),
+          const Divider(height: 1, color: PitchTheme.hairlineBorder),
+          if (list.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'No partnerships recorded yet',
+                style: TextStyle(color: PitchTheme.slateSubdued, fontSize: 13),
+              ),
+            ),
+          for (var i = 0; i < list.length; i++) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${i + 1}. ${nameOf(list[i].batter1Id)} & ${nameOf(list[i].batter2Id)}${list[i].unbroken ? ' *' : ''}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: list[i].unbroken
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: list[i].unbroken
+                            ? PitchTheme.sportsEmerald
+                            : PitchTheme.slateHeading,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${list[i].runs} (${list[i].balls})',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: PitchTheme.slateHeading,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (i < list.length - 1)
               const Divider(height: 1, color: PitchTheme.hairlineBorder),
           ],
         ],
