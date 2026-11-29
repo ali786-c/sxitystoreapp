@@ -400,6 +400,16 @@ class _HomeScreenState extends State<HomeScreen>
             if (counts != null && mounted) {
               setState(() {});
             }
+            // One-time backfill push so existing teams with preset logos reach the backend
+            final prefs = await SharedPreferences.getInstance();
+            const backfillKey = 'score60_logo_backfill_sync_v1';
+            if (prefs.getBool(backfillKey) != true &&
+                store.teams.any((t) => t.logo.isNotEmpty)) {
+              final ok = await syncService.syncNow(force: true);
+              if (ok) {
+                await prefs.setBool(backfillKey, true);
+              }
+            }
           } catch (_) {}
         }());
       }
