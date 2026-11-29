@@ -3973,7 +3973,6 @@ class _ScorecardTabBodyState extends State<_ScorecardTabBody> {
       children: [
         // ── Clean Team Switcher Tabs (Pic Reference Style) ──
         Container(
-          color: PitchTheme.cardBg,
           decoration: const BoxDecoration(
             color: PitchTheme.cardBg,
             border: Border(
