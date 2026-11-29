@@ -351,6 +351,24 @@ class Tournament {
   /// 'direct_final' (Top 2 Teams Final), or 'none' (Round Robin Only / Table Topper Wins).
   String playoffFormat;
 
+  /// Optional group/pool assignments: e.g. {'Group A': ['t1', 't2'], 'Group B': ['t3', 't4']}.
+  /// Empty map means single flat league table.
+  Map<String, List<String>> groups;
+
+  /// Configurable points per outcome (defaults: Win=2, Tie=1, NR=1).
+  int pointsPerWin;
+  int pointsPerTie;
+  int pointsPerNoResult;
+
+  /// Number of qualifying teams (0 = auto-derive from playoffFormat).
+  int qualifiersCount;
+
+  /// Tournament lifecycle: 'upcoming' | 'ongoing' | 'completed'.
+  String status;
+  String championTeamId;
+  String runnerUpTeamId;
+  String playerOfTournamentId;
+
   Tournament({
     required this.id,
     required this.name,
@@ -362,6 +380,15 @@ class Tournament {
     this.ballType = 'Tennis Ball',
     this.startDateIso = '',
     this.playoffFormat = 'semis',
+    Map<String, List<String>>? groups,
+    this.pointsPerWin = 2,
+    this.pointsPerTie = 1,
+    this.pointsPerNoResult = 1,
+    this.qualifiersCount = 0,
+    this.status = 'upcoming',
+    this.championTeamId = '',
+    this.runnerUpTeamId = '',
+    this.playerOfTournamentId = '',
     Map<String, int>? pointsAdjustments,
     Map<String, PointsTableOverride>? pointsTableOverrides,
     Map<String, PlayerStatsOverride>? playerStatsOverrides,
@@ -371,6 +398,7 @@ class Tournament {
     this.oversLimit = 8,
     this.overridesDeltaMigrated = true,
   }) : teamIds = teamIds ?? [],
+       groups = groups ?? {},
        pointsAdjustments = pointsAdjustments ?? {},
        pointsTableOverrides = pointsTableOverrides ?? {},
        playerStatsOverrides = playerStatsOverrides ?? {},
@@ -399,6 +427,15 @@ class Tournament {
     'published': published,
     'oversLimit': oversLimit,
     'playoffFormat': playoffFormat,
+    'groups': groups,
+    'pointsPerWin': pointsPerWin,
+    'pointsPerTie': pointsPerTie,
+    'pointsPerNoResult': pointsPerNoResult,
+    'qualifiersCount': qualifiersCount,
+    'status': status,
+    'championTeamId': championTeamId,
+    'runnerUpTeamId': runnerUpTeamId,
+    'playerOfTournamentId': playerOfTournamentId,
   };
 
   factory Tournament.fromJson(Map<String, dynamic> j) {
@@ -444,6 +481,15 @@ class Tournament {
         }
       });
     }
+    final parsedGroups = <String, List<String>>{};
+    final rawGroups = j['groups'];
+    if (rawGroups is Map) {
+      rawGroups.forEach((k, v) {
+        if (k is String && v is List) {
+          parsedGroups[k] = v.whereType<String>().toList();
+        }
+      });
+    }
     return Tournament(
       id: j['id'] as String,
       name: j['name'] as String,
@@ -465,6 +511,15 @@ class Tournament {
       format: j['format'] as String? ?? 'Round Robin',
       playoffFormat: j['playoffFormat'] as String? ??
           (j['format'] == 'League + Playoffs' ? 'semis' : 'none'),
+      groups: parsedGroups,
+      pointsPerWin: (j['pointsPerWin'] as num?)?.toInt() ?? 2,
+      pointsPerTie: (j['pointsPerTie'] as num?)?.toInt() ?? 1,
+      pointsPerNoResult: (j['pointsPerNoResult'] as num?)?.toInt() ?? 1,
+      qualifiersCount: (j['qualifiersCount'] as num?)?.toInt() ?? 0,
+      status: j['status'] as String? ?? 'upcoming',
+      championTeamId: j['championTeamId'] as String? ?? '',
+      runnerUpTeamId: j['runnerUpTeamId'] as String? ?? '',
+      playerOfTournamentId: j['playerOfTournamentId'] as String? ?? '',
       ballType: j['ballType'] as String? ?? 'Tennis Ball',
       startDateIso: j['startDateIso'] as String? ?? '',
     );
@@ -1113,6 +1168,13 @@ class Match {
   String creatorCode; // 6-character unique code of creator (e.g. 60S-XXXXXX)
   int updatedAtEpoch;
 
+  /// Optional group/pool ID for multi-group tournaments (e.g. 'Group A').
+  String groupId;
+
+  /// Knockout bracket linkage: ID of the next-round match and slot ('A' or 'B').
+  String nextMatchId;
+  String nextSlot;
+
   Match({
     required this.id,
     this.tournamentId,
@@ -1128,6 +1190,9 @@ class Match {
     this.tossDecision = 'bat',
     this.status = 'live',
     this.stage = 'league',
+    this.groupId = '',
+    this.nextMatchId = '',
+    this.nextSlot = '',
     List<InningsState>? innings,
     List<InningsState>? superOverInnings,
     this.resultText = '',
@@ -1188,6 +1253,9 @@ class Match {
     'tossDecision': tossDecision,
     'status': status,
     'stage': stage,
+    'groupId': groupId,
+    'nextMatchId': nextMatchId,
+    'nextSlot': nextSlot,
     'innings': innings.map((i) => i.toJson()).toList(),
     'superOverInnings': superOverInnings.map((i) => i.toJson()).toList(),
     'resultText': resultText,
@@ -1224,6 +1292,9 @@ class Match {
       tossDecision: j['tossDecision'] as String? ?? 'bat',
       status: j['status'] as String? ?? 'live',
       stage: j['stage'] as String? ?? 'league',
+      groupId: j['groupId'] as String? ?? '',
+      nextMatchId: j['nextMatchId'] as String? ?? '',
+      nextSlot: j['nextSlot'] as String? ?? '',
       innings: _safeInningsList(j['innings']),
       // Records written before the Super Over feature have no such
       // key and read as an empty list.

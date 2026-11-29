@@ -32,6 +32,9 @@ Future<Tournament?> showTournamentEditDialog(
   var oversLimit = existing?.oversLimit ?? 8;
   var format = existing?.format.isNotEmpty == true ? existing!.format : 'Round Robin';
   var playoffFormat = existing?.playoffFormat ?? (format == 'League + Playoffs' ? 'semis' : 'none');
+  var useTwoGroups = (existing?.groups.length ?? 0) >= 2;
+  var pointsPerWin = existing?.pointsPerWin ?? 2;
+  var pointsPerTie = existing?.pointsPerTie ?? 1;
   var ballType = existing?.ballType.isNotEmpty == true ? existing!.ballType : 'Tennis Ball';
   var startDateIso = existing?.startDateIso.isNotEmpty == true
       ? existing!.startDateIso
@@ -291,53 +294,168 @@ Future<Tournament?> showTournamentEditDialog(
                         ),
                         const SizedBox(height: 16),
 
-                        // 2b. Knockout / Playoff Structure
-                        const Text(
-                          'PLAYOFF / KNOCKOUT STRUCTURE',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                            color: PitchTheme.onSurfaceVariant,
+                        // 2b. Knockout / Playoff Structure & Groups
+                        if (format == 'Knockout') ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: PitchTheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: PitchTheme.outlineVariant.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.account_tree_outlined, size: 18, color: PitchTheme.secondary),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Single-Elimination Knockout Bracket — automatic Byes for top seeds when teams are not a power of 2.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: PitchTheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          child: Row(
-                            children: [
-                              for (final opt in [
-                                {'id': 'semis', 'label': 'Semifinals & Final (1v4, 2v3)'},
-                                {'id': 'page', 'label': 'IPL / Page Playoff (Q1, Elim, Q2, Final)'},
-                                {'id': 'direct_final', 'label': 'Direct Final (Top 2)'},
-                                {'id': 'none', 'label': 'None (Table Topper Wins)'},
-                              ])
+                          const SizedBox(height: 16),
+                        ] else ...[
+                          const Text(
+                            'PLAYOFF / KNOCKOUT STRUCTURE',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: PitchTheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(),
+                            child: Row(
+                              children: [
+                                for (final opt in [
+                                  {'id': 'semis', 'label': 'Semifinals & Final (1v4, 2v3)'},
+                                  {'id': 'page', 'label': 'IPL / Page Playoff (Q1, Elim, Q2, Final)'},
+                                  {'id': 'direct_final', 'label': 'Direct Final (Top 2)'},
+                                  {'id': 'none', 'label': 'None (Table Topper Wins)'},
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(opt['label']!),
+                                      selected: playoffFormat == opt['id'],
+                                      selectedColor: PitchTheme.primary,
+                                      backgroundColor: PitchTheme.surfaceContainerLow,
+                                      labelStyle: TextStyle(
+                                        color: playoffFormat == opt['id']
+                                            ? PitchTheme.tertiaryFixed
+                                            : PitchTheme.onSurface,
+                                        fontWeight: playoffFormat == opt['id']
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        fontSize: 12,
+                                      ),
+                                      onSelected: (val) {
+                                        if (val) setD(() => playoffFormat = opt['id']!);
+                                      },
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'GROUPS & POINTS SYSTEM',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: PitchTheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(),
+                            child: Row(
+                              children: [
                                 Padding(
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ChoiceChip(
-                                    label: Text(opt['label']!),
-                                    selected: playoffFormat == opt['id'],
+                                    label: const Text('Single Table'),
+                                    selected: !useTwoGroups,
                                     selectedColor: PitchTheme.primary,
                                     backgroundColor: PitchTheme.surfaceContainerLow,
                                     labelStyle: TextStyle(
-                                      color: playoffFormat == opt['id']
-                                          ? PitchTheme.tertiaryFixed
-                                          : PitchTheme.onSurface,
-                                      fontWeight: playoffFormat == opt['id']
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
+                                      color: !useTwoGroups ? PitchTheme.tertiaryFixed : PitchTheme.onSurface,
+                                      fontWeight: !useTwoGroups ? FontWeight.w800 : FontWeight.w600,
                                       fontSize: 12,
                                     ),
-                                    onSelected: (val) {
-                                      if (val) setD(() => playoffFormat = opt['id']!);
+                                    onSelected: (v) {
+                                      if (v) setD(() => useTwoGroups = false);
                                     },
                                   ),
                                 ),
-                            ],
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: const Text('2 Groups (A & B)'),
+                                    selected: useTwoGroups,
+                                    selectedColor: PitchTheme.primary,
+                                    backgroundColor: PitchTheme.surfaceContainerLow,
+                                    labelStyle: TextStyle(
+                                      color: useTwoGroups ? PitchTheme.tertiaryFixed : PitchTheme.onSurface,
+                                      fontWeight: useTwoGroups ? FontWeight.w800 : FontWeight.w600,
+                                      fontSize: 12,
+                                    ),
+                                    onSelected: (v) {
+                                      if (v) setD(() => useTwoGroups = true);
+                                    },
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: const Text('Win = 2 pts'),
+                                    selected: pointsPerWin == 2,
+                                    selectedColor: PitchTheme.secondary,
+                                    backgroundColor: PitchTheme.surfaceContainerLow,
+                                    labelStyle: TextStyle(
+                                      color: pointsPerWin == 2 ? Colors.white : PitchTheme.onSurface,
+                                      fontWeight: pointsPerWin == 2 ? FontWeight.w800 : FontWeight.w600,
+                                      fontSize: 12,
+                                    ),
+                                    onSelected: (v) {
+                                      if (v) setD(() => pointsPerWin = 2);
+                                    },
+                                  ),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Win = 3 pts'),
+                                  selected: pointsPerWin == 3,
+                                  selectedColor: PitchTheme.secondary,
+                                  backgroundColor: PitchTheme.surfaceContainerLow,
+                                  labelStyle: TextStyle(
+                                    color: pointsPerWin == 3 ? Colors.white : PitchTheme.onSurface,
+                                    fontWeight: pointsPerWin == 3 ? FontWeight.w800 : FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: (v) {
+                                    if (v) setD(() => pointsPerWin = 3);
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
+                          const SizedBox(height: 16),
+                        ],
 
                         // 3. Overs & Ball Type
                         Row(
@@ -852,6 +970,21 @@ Future<Tournament?> showTournamentEditDialog(
 
   if (saved != true || nameCtrl.text.trim().isEmpty) return null;
 
+  final Map<String, List<String>> computedGroups = {};
+  if (useTwoGroups && format != 'Knockout' && selectedTeamIds.length >= 4) {
+    final gA = <String>[];
+    final gB = <String>[];
+    for (var i = 0; i < selectedTeamIds.length; i++) {
+      if (i.isEven) {
+        gA.add(selectedTeamIds[i]);
+      } else {
+        gB.add(selectedTeamIds[i]);
+      }
+    }
+    computedGroups['Group A'] = gA;
+    computedGroups['Group B'] = gB;
+  }
+
   if (existing == null) {
     final t = Tournament(
       id: Store.newId('tournament'),
@@ -861,7 +994,11 @@ Future<Tournament?> showTournamentEditDialog(
       logoBase64: logoBase64,
       oversLimit: oversLimit,
       format: format,
-      playoffFormat: playoffFormat,
+      playoffFormat: format == 'Knockout' ? 'none' : playoffFormat,
+      groups: computedGroups,
+      pointsPerWin: pointsPerWin,
+      pointsPerTie: pointsPerTie,
+      pointsPerNoResult: pointsPerTie,
       ballType: ballType,
       startDateIso: startDateIso,
       creatorId: store.effectiveUserId,
@@ -883,7 +1020,11 @@ Future<Tournament?> showTournamentEditDialog(
   existing.logoBase64 = logoBase64;
   existing.oversLimit = oversLimit;
   existing.format = format;
-  existing.playoffFormat = playoffFormat;
+  existing.playoffFormat = format == 'Knockout' ? 'none' : playoffFormat;
+  existing.groups = computedGroups;
+  existing.pointsPerWin = pointsPerWin;
+  existing.pointsPerTie = pointsPerTie;
+  existing.pointsPerNoResult = pointsPerTie;
   existing.ballType = ballType;
   existing.startDateIso = startDateIso;
   existing.teamIds = selectedTeamIds;

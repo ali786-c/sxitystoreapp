@@ -1334,6 +1334,9 @@ List<PointsRow> computePointsTable(
   List<Match> matches, {
   Map<String, int> pointsAdjustments = const {},
   Map<String, PointsTableOverride> pointsTableOverrides = const {},
+  int pointsPerWin = 2,
+  int pointsPerTie = 1,
+  int pointsPerNoResult = 1,
 }) {
   final rows = {for (final id in teamIds) id: PointsRow(id)};
   for (final m in dedupeMatches(matches)) {
@@ -1349,8 +1352,8 @@ List<PointsRow> computePointsTable(
     if (m.status == 'noResult' || m.innings.length < 2) {
       a.noResult++;
       b.noResult++;
-      a.points += 1;
-      b.points += 1;
+      a.points += pointsPerNoResult;
+      b.points += pointsPerNoResult;
       continue;
     }
     final i1 = m.innings[0];
@@ -1408,14 +1411,14 @@ List<PointsRow> computePointsTable(
         final lRow = rows[loserId];
         if (wRow != null && lRow != null) {
           wRow.won++;
-          wRow.points += 2;
+          wRow.points += pointsPerWin;
           lRow.lost++;
         }
       } else {
         a.tied++;
         b.tied++;
-        a.points += 1;
-        b.points += 1;
+        a.points += pointsPerTie;
+        b.points += pointsPerTie;
       }
     } else {
       final String winnerId;
@@ -1433,7 +1436,7 @@ List<PointsRow> computePointsTable(
       final lRow = rows[loserId];
       if (wRow != null && lRow != null) {
         wRow.won++;
-        wRow.points += 2;
+        wRow.points += pointsPerWin;
         lRow.lost++;
       }
     }

@@ -36,6 +36,8 @@ import 'package:cricket_scorer_app/views/screens/tournament/tournaments_screen.d
 import 'package:cricket_scorer_app/views/widgets/guest_guard.dart';
 import 'package:cricket_scorer_app/views/widgets/player_avatar.dart';
 
+part 'tabs/bracket_tab.dart';
+
 class TournamentDetailScreen extends StatefulWidget {
   final Store store;
   final Tournament tournament;
@@ -55,19 +57,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   Tournament get tournament => widget.tournament;
 
   PlayoffUpdate? _playoffUpdate;
-  Timer? _liveTournamentPollTimer;
-  bool _isPollingTournament = false;
 
   @override
   void initState() {
     super.initState();
     store.addListener(_onStoreChanged);
     NavMemory.save('tournament', tournament.id);
-    if (!tournament.published) {
-      tournament.published = true;
-      store.persistTournamentsOnly();
-      _triggerCloudSync();
-    }
     _runPlayoffUpdate();
     _startLiveTournamentPolling();
   }
@@ -89,7 +84,6 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
         .toList();
     LiveMatchTelemetryHub.instance.unwatchMatches(tMatchIds);
     LiveMatchTelemetryHub.instance.removeListener(_onStoreChanged);
-    _liveTournamentPollTimer?.cancel();
     store.removeListener(_onStoreChanged);
     NavMemory.clear('tournament', tournament.id);
     super.dispose();
@@ -97,20 +91,6 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
   void _onStoreChanged() {
     if (mounted) setState(() {});
-  }
-
-  Future<void> _pollTournamentMatches() async {
-    if (!mounted || _isPollingTournament) return;
-    _isPollingTournament = true;
-    try {
-      final tMatchIds = store.matches
-          .where((m) => m.tournamentId == tournament.id)
-          .map((m) => m.id)
-          .toList();
-      LiveMatchTelemetryHub.instance.watchMatches(tMatchIds, store: store);
-    } finally {
-      _isPollingTournament = false;
-    }
   }
 
   void _triggerCloudSync() {
@@ -1277,21 +1257,25 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Home & Away (Double Round-Robin)',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                if (tournament.format != 'Knockout') ...[
+                  const SizedBox(height: 14),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Home & Away (Double Round-Robin)',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    subtitle: Text(
+                      tournament.groups.isNotEmpty
+                          ? 'Each team plays against each group rival twice'
+                          : 'Each team plays against each other twice',
+                      style: const TextStyle(fontSize: 11.5, color: PitchTheme.outline),
+                    ),
+                    value: doubleRoundRobin,
+                    activeThumbColor: PitchTheme.secondary,
+                    onChanged: (v) => setD(() => doubleRoundRobin = v),
                   ),
-                  subtitle: const Text(
-                    'Each team plays against each other twice',
-                    style: TextStyle(fontSize: 11.5, color: PitchTheme.outline),
-                  ),
-                  value: doubleRoundRobin,
-                  activeThumbColor: PitchTheme.secondary,
-                  onChanged: (v) => setD(() => doubleRoundRobin = v),
-                ),
+                ],
               ],
             ),
           ),
@@ -1303,7 +1287,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: PitchTheme.primary),
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Generate Fixtures'),
+              child: Text(
+                tournament.format == 'Knockout'
+                    ? 'Generate Bracket'
+                    : 'Generate Fixtures',
+              ),
             ),
           ],
         ),
@@ -1312,26 +1300,57 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
     if (generated != true) return;
 
-    final fixtures = generateRoundRobinFixtures(
-      tournamentId: tournament.id,
-      teamIds: teamIds,
-      oversLimit: overs,
-      ballType: ballType,
-      doubleRoundRobin: doubleRoundRobin,
-      creatorId: store.effectiveUserId,
-      creatorName: store.profile?.displayName ?? '',
-      creatorCode: store.effectiveUserCode,
-    );
+    final List<Match> fixtures;
+    if (tournament.format == 'Knockout') {
+      fixtures = generateKnockoutFixtures(
+        tournamentId: tournament.id,
+        teamIds: teamIds,
+        oversLimit: overs,
+        ballType: ballType,
+        creatorId: store.effectiveUserId,
+        creatorName: store.profile?.displayName ?? '',
+        creatorCode: store.effectiveUserCode,
+      );
+    } else if (tournament.groups.isNotEmpty) {
+      fixtures = generateGroupStageFixtures(
+        tournamentId: tournament.id,
+        groups: tournament.groups,
+        oversLimit: overs,
+        ballType: ballType,
+        doubleRoundRobin: doubleRoundRobin,
+        creatorId: store.effectiveUserId,
+        creatorName: store.profile?.displayName ?? '',
+        creatorCode: store.effectiveUserCode,
+      );
+    } else {
+      fixtures = generateRoundRobinFixtures(
+        tournamentId: tournament.id,
+        teamIds: teamIds,
+        oversLimit: overs,
+        ballType: ballType,
+        doubleRoundRobin: doubleRoundRobin,
+        creatorId: store.effectiveUserId,
+        creatorName: store.profile?.displayName ?? '',
+        creatorCode: store.effectiveUserCode,
+      );
+    }
 
     for (final f in fixtures) {
       await store.upsertMatch(f);
     }
+    await _runPlayoffUpdate();
     _triggerCloudSync();
 
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Generated ${fixtures.length} round-robin fixtures!')),
+        SnackBar(
+          content: Text(
+            tournament.format == 'Knockout'
+                ? 'Generated ${fixtures.length} knockout bracket fixtures!'
+                : 'Generated ${fixtures.length} fixtures!',
+          ),
+        ),
       );
     }
   }
@@ -1366,7 +1385,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       if (proceed != true) return;
     }
 
-    var playoffFormat = 'semis';
+    var playoffFormat = (tournament.playoffFormat == 'semis' ||
+            tournament.playoffFormat == 'page' ||
+            tournament.playoffFormat == 'direct_final')
+        ? tournament.playoffFormat
+        : 'semis';
     final overs = tournament.oversLimit;
     final ballType = tournament.ballType.isNotEmpty ? tournament.ballType : 'Tennis Ball';
 
@@ -1579,14 +1602,18 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     final qualifierIds = _qualifierIds;
 
     final leagueFixtures = store.matches
-        .where((m) => m.tournamentId == tournament.id && m.stage == 'league')
+        .where(
+          (m) =>
+              m.tournamentId == tournament.id &&
+              (m.stage == 'league' || m.stage.isEmpty),
+        )
         .toList()
       ..sort((a, b) => a.dateIso.compareTo(b.dateIso));
 
     final playoffFixtures = playoffMatchesOf(tournament.id, store.matches);
 
     return DefaultTabController(
-      length: 5,
+      length: 6,
       initialIndex: 0,
       child: Scaffold(
         backgroundColor: PitchTheme.surface,
@@ -1652,6 +1679,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 tabs: [
                   Tab(text: 'Fixtures'),
                   Tab(text: 'Points Table'),
+                  Tab(text: 'Bracket'),
                   Tab(text: 'Teams & Squads'),
                   Tab(text: 'Leaderboards'),
                   Tab(text: 'Overview & Rules'),
@@ -1695,7 +1723,14 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             // Tab 2: Points Table
             _buildPointsTableTab(rows, qualifierIds),
 
-            // Tab 3: Teams & Squads
+            // Tab 3: Knockout / Playoff Bracket
+            _BracketTab(
+              store: store,
+              tournament: tournament,
+              playoffFixtures: playoffFixtures,
+            ),
+
+            // Tab 4: Teams & Squads
             _buildTeamsTab(),
 
             // Tab 4: Leaderboard Stats
@@ -1881,7 +1916,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
   Widget _buildFixturesTab(List<Match> leagueFixtures, List<Match> playoffFixtures) {
     return RefreshIndicator(
-      onRefresh: _pollTournamentMatches,
+      onRefresh: _runPlayoffUpdate,
       color: PitchTheme.primary,
       backgroundColor: PitchTheme.surfaceContainerLowest,
       child: ListView(
@@ -2091,6 +2126,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 }
 
   Widget _buildPointsTableTab(List<PointsRow> rows, Set<String> qualifierIds) {
+    final grouped = groupPointsTables(tournament, store.matches);
+    final hasGroups = tournament.groups.isNotEmpty;
     return ListView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
@@ -2124,8 +2161,31 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
               ],
             ),
           )
-        else
-          Container(
+        else if (hasGroups) ...[
+          for (final entry in grouped.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8, top: 4),
+              child: Text(
+                entry.key.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                  color: PitchTheme.primary,
+                ),
+              ),
+            ),
+            _buildSinglePointsTable(entry.value, qualifierIds),
+            const SizedBox(height: 16),
+          ],
+        ] else
+          _buildSinglePointsTable(rows, qualifierIds),
+      ],
+    );
+  }
+
+  Widget _buildSinglePointsTable(List<PointsRow> rows, Set<String> qualifierIds) {
+    return Container(
             decoration: BoxDecoration(
               color: PitchTheme.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(16),
@@ -2238,9 +2298,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
               ),
             ),
-          ),
-      ],
-    );
+          );
   }
 
   Future<void> _editPointsRow(PointsRow row) async {
@@ -3104,6 +3162,80 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
       children: [
+        if (tournament.championTeamId.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [PitchTheme.primary, PitchTheme.primaryContainer],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: PitchTheme.tertiaryFixed.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.emoji_events,
+                        color: PitchTheme.tertiaryFixed,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'TOURNAMENT CHAMPION',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.0,
+                              color: PitchTheme.tertiaryFixed,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            store.teamName(tournament.championTeamId),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                          if (tournament.runnerUpTeamId.isNotEmpty)
+                            Text(
+                              'Runner-up: ${store.teamName(tournament.runnerUpTeamId)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.8),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
         // Tournament Progress Telemetry
         Container(
           padding: const EdgeInsets.all(16),
@@ -3186,13 +3318,17 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
               ),
               const SizedBox(height: 14),
               _buildSpecRow('Competition Format', tournament.format.isNotEmpty ? tournament.format : 'Round Robin'),
+              if (tournament.groups.isNotEmpty)
+                _buildSpecRow('Groups', '${tournament.groups.length} Pools (${tournament.groups.keys.join(', ')})'),
+              if (tournament.format != 'Knockout')
+                _buildSpecRow('Playoff Structure', tournament.playoffFormat.toUpperCase()),
               _buildSpecRow('Overs Limit', '${tournament.oversLimit} Overs per side'),
               _buildSpecRow('Match Ball', tournament.ballType.isNotEmpty ? tournament.ballType : 'Tennis Ball'),
               _buildSpecRow('Primary Venue', tournament.venue.isNotEmpty ? tournament.venue : 'Official Grounds'),
               if (tournament.startDateIso.isNotEmpty)
                 _buildSpecRow('Commencement', tournament.startDateIso),
-              _buildSpecRow('Points for Victory', '2 Points'),
-              _buildSpecRow('Points for Tie / No Result', '1 Point'),
+              _buildSpecRow('Points for Victory', '${tournament.pointsPerWin} Points'),
+              _buildSpecRow('Points for Tie / No Result', '${tournament.pointsPerTie} Point${tournament.pointsPerTie == 1 ? '' : 's'}'),
               _buildSpecRow('Net Run Rate Metric', 'ICC Standard aggregate equation'),
             ],
           ),
