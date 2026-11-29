@@ -603,6 +603,10 @@ class _SummaryTab extends StatelessWidget {
                 ),
             ],
           ],
+          if (activeInn != null && activeInn.events.isNotEmpty) ...[
+            const Divider(height: 22, color: PitchTheme.hairlineBorder),
+            _buildThisOverStrip(activeInn, bpo),
+          ],
           if (activeInn != null && activeInn.fallOfWickets.isNotEmpty) ...[
             const Divider(height: 22, color: PitchTheme.hairlineBorder),
             const Text(
@@ -650,6 +654,144 @@ class _SummaryTab extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildThisOverStrip(InningsState inn, int bpo) {
+    final currentOverIdx = inn.legalBalls ~/ bpo;
+    final currentOverEvents = <BallEvent>[];
+    final lastOverEvents = <BallEvent>[];
+    final prevOverIdx = currentOverIdx > 0 ? currentOverIdx - 1 : -1;
+
+    var legalSeen = 0;
+    for (final e in inn.events) {
+      final overOfBall = legalSeen ~/ bpo;
+      if (overOfBall == currentOverIdx) {
+        currentOverEvents.add(e);
+      } else if (overOfBall == prevOverIdx) {
+        lastOverEvents.add(e);
+      }
+      if (e.legalBall) legalSeen++;
+    }
+
+    final showingCurrent = currentOverEvents.isNotEmpty;
+    final events = showingCurrent ? currentOverEvents : lastOverEvents;
+    if (events.isEmpty) return const SizedBox.shrink();
+
+    final overNum = (showingCurrent ? currentOverIdx : prevOverIdx) + 1;
+    final overRuns = events.fold<int>(0, (sum, e) => sum + e.totalRuns);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              showingCurrent ? 'This Over (Ov $overNum)' : 'Last Over (Ov $overNum)',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: PitchTheme.slateHeading,
+              ),
+            ),
+            Text(
+              '$overRuns runs',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: PitchTheme.sportsEmerald,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              for (var i = 0; i < events.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                _overBallPill(events[i]),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _overBallPill(BallEvent e) {
+    String label;
+    Color bg;
+    Color fg;
+    Color border;
+
+    if (e.isWicket) {
+      label = e.totalRuns > 0 ? 'W+${e.totalRuns}' : 'W';
+      bg = PitchTheme.liveRed;
+      fg = Colors.white;
+      border = PitchTheme.liveRed;
+    } else if (e.extraType == 'wide') {
+      label = e.extraRuns > 0 ? 'Wd+${e.extraRuns}' : 'Wd';
+      bg = const Color(0xFFFEF3C7);
+      fg = const Color(0xFF92400E);
+      border = const Color(0xFFF59E0B).withValues(alpha: 0.4);
+    } else if (e.extraType == 'noBall') {
+      label = e.batRuns > 0 ? 'NB+${e.batRuns}' : 'NB';
+      bg = const Color(0xFFFEF3C7);
+      fg = const Color(0xFF92400E);
+      border = const Color(0xFFF59E0B).withValues(alpha: 0.4);
+    } else if (e.extraType == 'bye') {
+      label = '${e.totalRuns}B';
+      bg = PitchTheme.surfaceContainerLow;
+      fg = PitchTheme.slateHeading;
+      border = PitchTheme.hairlineBorder;
+    } else if (e.extraType == 'legBye') {
+      label = '${e.totalRuns}LB';
+      bg = PitchTheme.surfaceContainerLow;
+      fg = PitchTheme.slateHeading;
+      border = PitchTheme.hairlineBorder;
+    } else if (e.batRuns == 6) {
+      label = '6';
+      bg = PitchTheme.primary;
+      fg = PitchTheme.tertiaryFixed;
+      border = PitchTheme.primary;
+    } else if (e.batRuns == 4) {
+      label = '4';
+      bg = PitchTheme.sportsEmerald;
+      fg = Colors.white;
+      border = PitchTheme.sportsEmerald;
+    } else if (e.totalRuns == 0) {
+      label = '•';
+      bg = PitchTheme.surfaceContainerLow;
+      fg = PitchTheme.slateSubdued;
+      border = PitchTheme.hairlineBorder;
+    } else {
+      label = '${e.totalRuns}';
+      bg = PitchTheme.cardBg;
+      fg = PitchTheme.slateHeading;
+      border = PitchTheme.hairlineBorder;
+    }
+
+    return Container(
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border, width: 0.9),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w900,
+          color: fg,
+        ),
       ),
     );
   }
