@@ -135,9 +135,11 @@ class _ScorecardTabBodyState extends State<_ScorecardTabBody> {
     Match match,
     String Function(String) nameOf,
   ) {
-    final batted = inn.battingXI
-        .where((pid) => inn.batting[pid]?.batted ?? false)
-        .toList();
+    final batted = <String>[
+      ...inn.battingXI.where((pid) => inn.batting[pid]?.batted ?? false),
+      ...inn.batting.keys.where((pid) =>
+          (inn.batting[pid]?.batted ?? false) && !inn.battingXI.contains(pid)),
+    ];
     final dnb = inn.battingXI
         .where((pid) => !(inn.batting[pid]?.batted ?? false))
         .map(nameOf)

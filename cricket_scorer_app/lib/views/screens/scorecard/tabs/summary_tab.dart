@@ -562,18 +562,19 @@ class _SummaryTab extends StatelessWidget {
           // ── Tabular Batting & Bowling Tables (Pic 2 Style, Responsive) ──
           if (showCrease) ...[
             const Divider(height: 22, color: PitchTheme.hairlineBorder),
-            if (strikerId.isNotEmpty || nonStrikerId.isNotEmpty) ...[
+            if ((strikerId.isNotEmpty && !(sf?.out ?? false)) ||
+                (nonStrikerId.isNotEmpty && !(nsf?.out ?? false))) ...[
               _summaryTableHeader(
                 label: 'Batter',
                 cols: const ['R', 'B', '4s', '6s', 'SR'],
               ),
-              if (strikerId.isNotEmpty)
+              if (strikerId.isNotEmpty && !(sf?.out ?? false))
                 _summaryBatterRow(
                   name: '${nameOf(strikerId)} *',
                   fig: sf,
                   isActive: true,
                 ),
-              if (nonStrikerId.isNotEmpty)
+              if (nonStrikerId.isNotEmpty && !(nsf?.out ?? false))
                 _summaryBatterRow(
                   name: nameOf(nonStrikerId),
                   fig: nsf,
