@@ -1223,10 +1223,11 @@ class _SummaryTab extends StatelessWidget {
       children: [
         _broadcastSummaryCard(context, result),
         const SizedBox(height: 14),
-        for (final inn in match.innings) ...[
-          _inningsCard(inn),
-          const SizedBox(height: 12),
-        ],
+        if (match.status != 'live')
+          for (final inn in match.innings) ...[
+            _inningsCard(inn),
+            const SizedBox(height: 12),
+          ],
         if (result.isNotEmpty)
           Container(
             padding: const EdgeInsets.all(14),
@@ -1756,55 +1757,45 @@ class _SummaryTab extends StatelessWidget {
             ),
           ],
 
-          // ── Separate Batting & Bowling Rows (Responsive) ──
+          // ── Tabular Batting & Bowling Tables (Pic 2 Style, Responsive) ──
           if (showCrease) ...[
             const Divider(height: 22, color: PitchTheme.hairlineBorder),
             if (strikerId.isNotEmpty || nonStrikerId.isNotEmpty) ...[
-              Text(
-                '$battingCode batting',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: PitchTheme.slateSubdued,
-                ),
+              _summaryTableHeader(
+                label: 'Batter',
+                cols: const ['R', 'B', '4s', '6s', 'SR'],
               ),
-              const SizedBox(height: 6),
               if (strikerId.isNotEmpty)
-                _summaryPlayerRow(
-                  name: nameOf(strikerId),
-                  figures: '${sf?.runs ?? 0}* (${sf?.balls ?? 0})',
+                _summaryBatterRow(
+                  name: '${nameOf(strikerId)} *',
+                  fig: sf,
                   isActive: true,
                 ),
               if (nonStrikerId.isNotEmpty)
-                _summaryPlayerRow(
+                _summaryBatterRow(
                   name: nameOf(nonStrikerId),
-                  figures: '${nsf?.runs ?? 0}* (${nsf?.balls ?? 0})',
+                  fig: nsf,
                   isActive: false,
                 ),
             ],
             if (bowlerId.isNotEmpty || lbf != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                '$bowlingCode bowling',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: PitchTheme.slateSubdued,
-                ),
+              const SizedBox(height: 12),
+              _summaryTableHeader(
+                label: 'Bowler',
+                cols: const ['O', 'M', 'R', 'W', 'ECO'],
               ),
-              const SizedBox(height: 6),
               if (bowlerId.isNotEmpty)
-                _summaryPlayerRow(
-                  name: nameOf(bowlerId),
-                  figures:
-                      '${bf?.wickets ?? 0}/${bf?.runs ?? 0} (${(bf?.legalBalls ?? 0) ~/ bpo}.${(bf?.legalBalls ?? 0) % bpo})',
+                _summaryBowlerRow(
+                  name: '${nameOf(bowlerId)} *',
+                  fig: bf,
+                  bpo: bpo,
                   isActive: true,
                 ),
               if (lbf != null)
-                _summaryPlayerRow(
+                _summaryBowlerRow(
                   name: nameOf(lastBowlerId),
-                  figures:
-                      '${lbf.wickets}/${lbf.runs} (${lbf.legalBalls ~/ bpo}.${lbf.legalBalls % bpo})',
+                  fig: lbf,
+                  bpo: bpo,
                   isActive: false,
                 ),
             ],
@@ -1814,45 +1805,144 @@ class _SummaryTab extends StatelessWidget {
     );
   }
 
-  Widget _summaryPlayerRow({
-    required String name,
-    required String figures,
-    required bool isActive,
+  Widget _summaryTableHeader({
+    required String label,
+    required List<String> cols,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: PitchTheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Row(
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isActive ? PitchTheme.sportsEmerald : PitchTheme.outlineVariant,
+          Expanded(
+            flex: 5,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: PitchTheme.slateSubdued,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
+          for (var i = 0; i < cols.length; i++)
+            Expanded(
+              flex: i == cols.length - 1 ? 3 : 2,
+              child: Text(
+                cols[i],
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: PitchTheme.slateSubdued,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryBatterRow({
+    required String name,
+    required BatFig? fig,
+    required bool isActive,
+  }) {
+    final runs = fig?.runs ?? 0;
+    final balls = fig?.balls ?? 0;
+    final fours = fig?.fours ?? 0;
+    final sixes = fig?.sixes ?? 0;
+    final sr = balls == 0 ? '0.00' : (runs * 100 / balls).toStringAsFixed(2);
+    final numStyle = const TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: PitchTheme.slateHeading,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      child: Row(
+        children: [
           Expanded(
+            flex: 5,
             child: Text(
               name,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                color: PitchTheme.slateHeading,
+                fontWeight: isActive ? FontWeight.w800 : FontWeight.w700,
+                color: isActive ? PitchTheme.sportsEmerald : PitchTheme.slateHeading,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            figures,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isActive ? FontWeight.w900 : FontWeight.w700,
-              color: isActive ? PitchTheme.sportsEmerald : PitchTheme.slateSubdued,
+          Expanded(
+            flex: 2,
+            child: Text(
+              '$runs',
+              textAlign: TextAlign.right,
+              style: numStyle.copyWith(fontWeight: FontWeight.w900),
             ),
           ),
+          Expanded(flex: 2, child: Text('$balls', textAlign: TextAlign.right, style: numStyle)),
+          Expanded(flex: 2, child: Text('$fours', textAlign: TextAlign.right, style: numStyle)),
+          Expanded(flex: 2, child: Text('$sixes', textAlign: TextAlign.right, style: numStyle)),
+          Expanded(flex: 3, child: Text(sr, textAlign: TextAlign.right, style: numStyle)),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryBowlerRow({
+    required String name,
+    required BowlFig? fig,
+    required int bpo,
+    required bool isActive,
+  }) {
+    final balls = fig?.legalBalls ?? 0;
+    final overs = '${balls ~/ bpo}.${balls % bpo}';
+    final maidens = fig?.maidens ?? 0;
+    final runs = fig?.runs ?? 0;
+    final wickets = fig?.wickets ?? 0;
+    final eco = balls == 0 ? '0.00' : (runs * bpo / balls).toStringAsFixed(2);
+    final numStyle = const TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: PitchTheme.slateHeading,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: Text(
+              name,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isActive ? FontWeight.w800 : FontWeight.w700,
+                color: isActive ? PitchTheme.sportsEmerald : PitchTheme.slateHeading,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Expanded(flex: 2, child: Text(overs, textAlign: TextAlign.right, style: numStyle)),
+          Expanded(flex: 2, child: Text('$maidens', textAlign: TextAlign.right, style: numStyle)),
+          Expanded(flex: 2, child: Text('$runs', textAlign: TextAlign.right, style: numStyle)),
+          Expanded(
+            flex: 2,
+            child: Text(
+              '$wickets',
+              textAlign: TextAlign.right,
+              style: numStyle.copyWith(fontWeight: FontWeight.w900),
+            ),
+          ),
+          Expanded(flex: 3, child: Text(eco, textAlign: TextAlign.right, style: numStyle)),
         ],
       ),
     );
