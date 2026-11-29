@@ -12,6 +12,7 @@ import 'package:cricket_scorer_app/services/auth/auth_service.dart';
 import 'package:cricket_scorer_app/services/share/summary_share.dart';
 import 'package:cricket_scorer_app/core/theme/theme.dart' show copyToClipboard, shareBytes;
 import 'package:cricket_scorer_app/core/theme/pitch_theme.dart';
+import 'package:cricket_scorer_app/core/constants/preset_team_logos.dart';
 import 'package:cricket_scorer_app/views/screens/scorecard/scorecard_edit_screen.dart';
 import 'package:cricket_scorer_app/views/screens/scoring/super_over_screen.dart';
 import 'package:cricket_scorer_app/views/screens/scoring/scoring_screen.dart';
@@ -1220,43 +1221,8 @@ class _SummaryTab extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
-        if (match.matchTitle.isNotEmpty)
-          Text(
-            match.matchTitle,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: PitchTheme.secondary,
-            ),
-          ),
-        Text(
-          '${store.teamName(match.teamAId)} vs ${store.teamName(match.teamBId)}',
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w900,
-            color: PitchTheme.onSurface,
-          ),
-        ),
-        if (match.tournamentId != null &&
-            store.tournamentById(match.tournamentId!) != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            store.tournamentById(match.tournamentId!)!.name,
-            style: const TextStyle(
-              color: PitchTheme.outline,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
+        _broadcastSummaryCard(context, result),
         const SizedBox(height: 14),
-        if (match.status == 'live' &&
-            match.innings.isNotEmpty &&
-            !match.innings.last.isComplete &&
-            (match.innings.last.strikerId.isNotEmpty || match.innings.last.nonStrikerId.isNotEmpty)) ...[
-          _liveCreaseCard(match.innings.last),
-          const SizedBox(height: 14),
-        ],
         for (final inn in match.innings) ...[
           _inningsCard(inn),
           const SizedBox(height: 12),
@@ -1523,6 +1489,372 @@ class _SummaryTab extends StatelessWidget {
         ],
         const SizedBox(height: 24),
       ],
+    );
+  }
+
+  Widget _broadcastSummaryCard(BuildContext context, String result) {
+    final tA = store.teamById(match.teamAId);
+    final tB = store.teamById(match.teamBId);
+    final teamAName = tA?.name ?? store.teamName(match.teamAId);
+    final teamBName = tB?.name ?? store.teamName(match.teamBId);
+    final teamACode = tA?.displayCode ??
+        (teamAName.length >= 2
+            ? teamAName.substring(0, 2).toUpperCase()
+            : teamAName.toUpperCase());
+    final teamBCode = tB?.displayCode ??
+        (teamBName.length >= 2
+            ? teamBName.substring(0, 2).toUpperCase()
+            : teamBName.toUpperCase());
+
+    final bpo = match.ballsPerOver > 0 ? match.ballsPerOver : 6;
+    String scoreA = 'Yet to bat';
+    String oversA = '';
+    String scoreB = 'Yet to bat';
+    String oversB = '';
+    for (final inn in match.innings) {
+      final s = '${inn.totalRuns}/${inn.wickets}';
+      final ov = '(${inn.legalBalls ~/ bpo}.${inn.legalBalls % bpo})';
+      if (inn.battingTeamId == match.teamAId) {
+        scoreA = s;
+        oversA = ov;
+      } else {
+        scoreB = s;
+        oversB = ov;
+      }
+    }
+
+    final isLive = match.status == 'live';
+    final activeInn = match.innings.isNotEmpty ? match.innings.last : null;
+    final activeBattingId = activeInn?.battingTeamId ?? '';
+    final battingCode = activeBattingId == match.teamAId ? teamACode : teamBCode;
+    final bowlingCode = activeBattingId == match.teamAId ? teamBCode : teamACode;
+
+    // Equation line
+    String equationText = '';
+    if (isLive && activeInn != null) {
+      final crr = activeInn.legalBalls > 0
+          ? (activeInn.totalRuns * bpo / activeInn.legalBalls).toStringAsFixed(2)
+          : '0.00';
+      if (activeInn.target > 0) {
+        final need = activeInn.target - activeInn.totalRuns;
+        final ballsLeft = (match.oversLimit * bpo) - activeInn.legalBalls;
+        final ovRem = ballsLeft > 0 ? '${ballsLeft ~/ bpo}.${ballsLeft % bpo}' : '0.0';
+        final rrr = (ballsLeft > 0 && need > 0)
+            ? (need * bpo / ballsLeft).toStringAsFixed(2)
+            : '0.00';
+        equationText = need > 0
+            ? '$battingCode need $need runs in $ovRem overs to win • CRR: $crr RRR: $rrr'
+            : '$battingCode reached target • CRR: $crr';
+      } else {
+        equationText = '1st Innings • CRR: $crr • ${match.oversLimit} Overs';
+      }
+    } else if (result.isNotEmpty) {
+      equationText = result;
+    }
+
+    // Meta line (Tournament / Title / Overs / Venue)
+    final tournName = (match.tournamentId != null
+            ? store.tournamentById(match.tournamentId!)?.name
+            : null) ??
+        '';
+    final metaParts = <String>[
+      if (match.matchTitle.isNotEmpty) match.matchTitle,
+      if (tournName.isNotEmpty) tournName,
+      if (match.oversLimit > 0) '${match.oversLimit} Overs',
+      if (match.venue.isNotEmpty) match.venue,
+    ];
+
+    // Live batting & bowling figures
+    final strikerId = activeInn?.strikerId ?? '';
+    final nonStrikerId = activeInn?.nonStrikerId ?? '';
+    final sf = (activeInn != null && strikerId.isNotEmpty)
+        ? activeInn.batting[strikerId]
+        : null;
+    final nsf = (activeInn != null && nonStrikerId.isNotEmpty)
+        ? activeInn.batting[nonStrikerId]
+        : null;
+
+    final bowlerId = activeInn?.currentBowlerId ?? '';
+    final lastBowlerId = activeInn?.lastBowlerId ?? '';
+    final bf = (activeInn != null && bowlerId.isNotEmpty)
+        ? activeInn.bowling[bowlerId]
+        : null;
+    final lbf = (activeInn != null &&
+            lastBowlerId.isNotEmpty &&
+            lastBowlerId != bowlerId)
+        ? activeInn.bowling[lastBowlerId]
+        : null;
+
+    final showCrease = isLive &&
+        activeInn != null &&
+        !activeInn.isComplete &&
+        (strikerId.isNotEmpty || nonStrikerId.isNotEmpty || bowlerId.isNotEmpty);
+
+    return Container(
+      decoration: PitchTheme.cardDecoration(isLive: isLive),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── Top 2-Team Broadcast Showdown ──
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // LEFT: Team A
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        PresetTeamLogoBadge(
+                          logoKey: tA?.logo ?? '',
+                          teamName: teamAName,
+                          size: 44,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                scoreA,
+                                style: TextStyle(
+                                  fontSize: oversA.isEmpty ? 13 : 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: oversA.isEmpty
+                                      ? PitchTheme.slateSubdued
+                                      : (isLive && activeBattingId == match.teamAId
+                                          ? PitchTheme.sportsEmerald
+                                          : PitchTheme.slateHeading),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (oversA.isNotEmpty)
+                                Text(
+                                  oversA,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: PitchTheme.slateSubdued,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      teamAName,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: PitchTheme.slateHeading,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              // RIGHT: Team B
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                scoreB,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: oversB.isEmpty ? 13 : 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: oversB.isEmpty
+                                      ? PitchTheme.slateSubdued
+                                      : (isLive && activeBattingId == match.teamBId
+                                          ? PitchTheme.sportsEmerald
+                                          : PitchTheme.slateHeading),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (oversB.isNotEmpty)
+                                Text(
+                                  oversB,
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: PitchTheme.slateSubdued,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        PresetTeamLogoBadge(
+                          logoKey: tB?.logo ?? '',
+                          teamName: teamBName,
+                          size: 44,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      teamBName,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: PitchTheme.slateHeading,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          // ── Centered Equation & Match Meta ──
+          if (equationText.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              equationText,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: isLive ? PitchTheme.slateHeading : PitchTheme.sportsEmerald,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (metaParts.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              metaParts.join(' • '),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: PitchTheme.slateSubdued,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+
+          // ── Separate Batting & Bowling Rows (Responsive) ──
+          if (showCrease) ...[
+            const Divider(height: 22, color: PitchTheme.hairlineBorder),
+            if (strikerId.isNotEmpty || nonStrikerId.isNotEmpty) ...[
+              Text(
+                '$battingCode batting',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: PitchTheme.slateSubdued,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (strikerId.isNotEmpty)
+                _summaryPlayerRow(
+                  name: nameOf(strikerId),
+                  figures: '${sf?.runs ?? 0}* (${sf?.balls ?? 0})',
+                  isActive: true,
+                ),
+              if (nonStrikerId.isNotEmpty)
+                _summaryPlayerRow(
+                  name: nameOf(nonStrikerId),
+                  figures: '${nsf?.runs ?? 0}* (${nsf?.balls ?? 0})',
+                  isActive: false,
+                ),
+            ],
+            if (bowlerId.isNotEmpty || lbf != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                '$bowlingCode bowling',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: PitchTheme.slateSubdued,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (bowlerId.isNotEmpty)
+                _summaryPlayerRow(
+                  name: nameOf(bowlerId),
+                  figures:
+                      '${bf?.wickets ?? 0}/${bf?.runs ?? 0} (${(bf?.legalBalls ?? 0) ~/ bpo}.${(bf?.legalBalls ?? 0) % bpo})',
+                  isActive: true,
+                ),
+              if (lbf != null)
+                _summaryPlayerRow(
+                  name: nameOf(lastBowlerId),
+                  figures:
+                      '${lbf.wickets}/${lbf.runs} (${lbf.legalBalls ~/ bpo}.${lbf.legalBalls % bpo})',
+                  isActive: false,
+                ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryPlayerRow({
+    required String name,
+    required String figures,
+    required bool isActive,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive ? PitchTheme.sportsEmerald : PitchTheme.outlineVariant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              name,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                color: PitchTheme.slateHeading,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            figures,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isActive ? FontWeight.w900 : FontWeight.w700,
+              color: isActive ? PitchTheme.sportsEmerald : PitchTheme.slateSubdued,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
