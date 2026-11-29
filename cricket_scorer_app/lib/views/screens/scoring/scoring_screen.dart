@@ -15,8 +15,11 @@ import 'package:cricket_scorer_app/services/sync/sync_service.dart';
 import 'package:cricket_scorer_app/core/theme/pitch_theme.dart';
 import 'package:cricket_scorer_app/services/audio/tts_service.dart';
 import 'package:cricket_scorer_app/domain/tournament/tournament_engine.dart';
+import 'package:cricket_scorer_app/views/widgets/ball_outcome_chip.dart';
 import 'package:cricket_scorer_app/views/widgets/charts.dart';
+import 'package:cricket_scorer_app/views/widgets/player_picker.dart';
 import 'package:cricket_scorer_app/views/widgets/potm_picker.dart';
+import 'package:cricket_scorer_app/views/widgets/scoring_controls.dart';
 import 'package:cricket_scorer_app/views/screens/scorecard/scorecard_screen.dart';
 import 'package:cricket_scorer_app/views/screens/scoring/super_over_screen.dart';
 import 'package:cricket_scorer_app/views/screens/tournament/tournament_detail_screen.dart';
@@ -412,27 +415,30 @@ class _ScoringScreenState extends State<ScoringScreen> {
                 const SizedBox(height: 4),
                 // Fresh XI lists on every rebuild: a player added
                 // mid-dialog appears in the dropdowns at once.
-                _playerDropdown(
-                  'Striker',
-                  inn.battingXI,
-                  striker,
-                  (v) => setD(() => striker = v),
+                PlayerDropdownField(
+                  label: 'Striker',
+                  playerIds: inn.battingXI,
+                  value: striker,
+                  nameOf: nameOf,
+                  onChanged: (v) => setD(() => striker = v),
                   icon: Icons.sports_cricket,
                 ),
                 const SizedBox(height: 14),
-                _playerDropdown(
-                  'Non-striker',
-                  inn.battingXI,
-                  nonStriker,
-                  (v) => setD(() => nonStriker = v),
+                PlayerDropdownField(
+                  label: 'Non-striker',
+                  playerIds: inn.battingXI,
+                  value: nonStriker,
+                  nameOf: nameOf,
+                  onChanged: (v) => setD(() => nonStriker = v),
                   icon: Icons.sports_cricket,
                 ),
                 const SizedBox(height: 14),
-                _playerDropdown(
-                  'Bowler',
-                  inn.bowlingXI,
-                  bowler,
-                  (v) => setD(() => bowler = v),
+                PlayerDropdownField(
+                  label: 'Bowler',
+                  playerIds: inn.bowlingXI,
+                  value: bowler,
+                  nameOf: nameOf,
+                  onChanged: (v) => setD(() => bowler = v),
                   icon: Icons.sports_baseball_outlined,
                 ),
                 const SizedBox(height: 14),
@@ -512,68 +518,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
       setOpeners(inn, striker!, nonStriker!, bowler!);
       await _afterChange();
     }
-  }
-
-  Widget _playerDropdown(
-    String label,
-    List<String> ids,
-    String? value,
-    void Function(String?) onChanged, {
-    IconData? icon,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.5,
-            color: PitchTheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 5),
-        DropdownButtonFormField<String>(
-          initialValue: value,
-          isExpanded: true,
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon ?? Icons.person_outline, size: 18, color: PitchTheme.primary),
-            filled: true,
-            fillColor: PitchTheme.surfaceContainerLow,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: PitchTheme.outlineVariant.withValues(alpha: 0.5)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: PitchTheme.outlineVariant.withValues(alpha: 0.5)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: PitchTheme.secondary, width: 1.5),
-            ),
-          ),
-          items: ids
-              .map((id) => DropdownMenuItem(
-                    value: id,
-                    child: Text(
-                      nameOf(id),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: PitchTheme.onSurface,
-                      ),
-                    ),
-                  ))
-              .toList(),
-          onChanged: onChanged,
-        ),
-      ],
-    );
   }
 
   void _snack(String msg) {
@@ -730,174 +674,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
       inn.bowling.remove(previous);
       await _afterChange();
     }
-  }
-
-  Future<BallInput?> _ballDialog({
-    required String title,
-    int initialRuns = 0,
-    bool runsEditable = true,
-    List<String> wicketTypes = const [],
-    String runsLabel = 'Runs',
-  }) async {
-    var runs = initialRuns;
-    String? wicketType = wicketTypes.isEmpty ? null : null;
-    String? fielder;
-    var outIsStriker = true;
-    final bowlingXI = inn.bowlingXI;
-    return showDialog<BallInput>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setD) => AlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (runsEditable)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        onPressed: () =>
-                            setD(() => runs = runs > 0 ? runs - 1 : 0),
-                        icon: const Icon(Icons.remove_circle_outline),
-                      ),
-                      Text(
-                        '$runs',
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => setD(() => runs++),
-                        icon: const Icon(Icons.add_circle_outline),
-                      ),
-                      // Flexible (owner UI rule 2026-10-24):
-                      // labels like 'runs completed (run out)'
-                      // must wrap inside the dialog, not spill.
-                      Flexible(
-                        child: Text(
-                          runsLabel,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (wicketTypes.isNotEmpty) ...[
-                  const Divider(),
-                  DropdownButtonFormField<String?>(
-                    initialValue: wicketType,
-                    // Expanded + ellipsis (owner UI rule
-                    // 2026-10-24): 'Obstructing the Field' etc.
-                    // must fit the dialog at 360dp.
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Wicket (optional)',
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: null,
-                        child: Text('No wicket'),
-                      ),
-                      ...wicketTypes.map(
-                        (w) => DropdownMenuItem(
-                          value: w,
-                          child: Text(
-                            w,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) => setD(() => wicketType = v),
-                  ),
-                  // Fielder selector: hidden for dismissals with
-                  // no fielder choice — Bowled / LBW / Hit Wicket
-                  // (bowler only), Mankad (fielder is fixed to the
-                  // bowler), Retired Out, Obstructing the Field,
-                  // Hit the Ball Twice and Timed Out (no fielder).
-                  if (wicketType != null &&
-                      wicketType != 'Bowled' &&
-                      wicketType != 'LBW' &&
-                      wicketType != 'Hit Wicket' &&
-                      wicketType != 'Mankad' &&
-                      wicketType != 'Retired Out' &&
-                      wicketType != 'Obstructing the Field' &&
-                      wicketType != 'Hit the Ball Twice' &&
-                      wicketType != 'Timed Out')
-                    _playerDropdown(
-                      'Fielder',
-                      bowlingXI,
-                      fielder,
-                      (v) => setD(() => fielder = v),
-                    ),
-                  if (wicketType == 'Run Out' || wicketType == 'Mankad')
-                    DropdownButtonFormField<bool>(
-                      initialValue: outIsStriker,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Who is out?',
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: true, child: Text('Striker')),
-                        DropdownMenuItem(
-                          value: false,
-                          child: Text('Non-striker'),
-                        ),
-                      ],
-                      onChanged: (v) => setD(() => outIsStriker = v ?? true),
-                    ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final typeMap = {
-                  'Bowled': 'bowled',
-                  'Caught': 'caught',
-                  'LBW': 'lbw',
-                  'Run Out': 'runOut',
-                  'Stumped': 'stumped',
-                  'Hit Wicket': 'hitWicket',
-                  'Mankad': 'mankad',
-                  'Retired Out': 'retiredOut',
-                  'Obstructing the Field': 'obstructing',
-                  'Hit the Ball Twice': 'hitTwice',
-                  'Timed Out': 'timedOut',
-                };
-                Navigator.pop(
-                  c,
-                  BallInput(
-                    batRuns: runs,
-                    isWicket: wicketType != null,
-                    wicketType: wicketType == null
-                        ? ''
-                        : (typeMap[wicketType] ?? ''),
-                    // Mankad: the bowler is the fielder of record.
-                    fielderId: wicketType == 'Mankad'
-                        ? inn.currentBowlerId
-                        : (fielder ?? ''),
-                    outPlayerId:
-                        (wicketType == 'Run Out' || wicketType == 'Mankad')
-                        ? (outIsStriker ? inn.strikerId : inn.nonStrikerId)
-                        : '',
-                  ),
-                );
-              },
-              child: const Text('Record ball'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _record(BallInput input) async {
@@ -1678,14 +1454,36 @@ class _ScoringScreenState extends State<ScoringScreen> {
                 ],
                 const Divider(height: 20, color: PitchTheme.surfaceContainerLow),
                 if (inn.strikerId.isNotEmpty)
-                  _creaseRow(inn.strikerId, true, inn),
+                  CreasePlayerRow(
+                    playerId: inn.strikerId,
+                    isStriker: true,
+                    inn: inn,
+                    nameOf: nameOf,
+                    interactive: match.status == 'live' && !inn.isComplete,
+                    onTap: () async {
+                      if (setStrikeTo(inn, inn.strikerId)) await _afterChange();
+                    },
+                    onDoubleTap: () => _replaceBatsman(inn.strikerId),
+                  ),
                 if (inn.nonStrikerId.isNotEmpty)
-                  _creaseRow(inn.nonStrikerId, false, inn),
+                  CreasePlayerRow(
+                    playerId: inn.nonStrikerId,
+                    isStriker: false,
+                    inn: inn,
+                    nameOf: nameOf,
+                    interactive: match.status == 'live' && !inn.isComplete,
+                    onTap: () async {
+                      if (setStrikeTo(inn, inn.nonStrikerId)) {
+                        await _afterChange();
+                      }
+                    },
+                    onDoubleTap: () => _replaceBatsman(inn.nonStrikerId),
+                  ),
                 if (inn.currentBowlerId.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      'Bowling: ${nameOf(inn.currentBowlerId)} ${_bowlerLine(inn)}',
+                      'Bowling: ${nameOf(inn.currentBowlerId)} ${formatBowlerLine(inn)}',
                       style: const TextStyle(
                         color: PitchTheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
@@ -1705,7 +1503,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ),
                   ),
                 const SizedBox(height: 10),
-                _thisOverRow(inn),
+                ThisOverStrip(events: _currentOverEvents(inn)),
               ],
             ),
           ),
@@ -1752,70 +1550,17 @@ class _ScoringScreenState extends State<ScoringScreen> {
                       label: const Text('Change bowler'),
                     ),
                   ),
-                _scoringPad(),
+                ScoringPad(
+                  inn: inn,
+                  nameOf: nameOf,
+                  onRecord: _record,
+                  onPlotShot: _plotShotDialog,
+                ),
               ],
             ),
         ],
       ),
     ));
-  }
-
-  Widget _creaseRow(String pid, bool striker, InningsState inn) {
-    final f = inn.batting[pid];
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          if (striker)
-            const Padding(
-              padding: EdgeInsets.only(right: 6),
-              child: Icon(Icons.sports_cricket, size: 16, color: PitchTheme.secondary),
-            ),
-          Expanded(
-            child: Text(
-              nameOf(pid),
-              style: TextStyle(
-                fontWeight: striker ? FontWeight.w800 : FontWeight.w600,
-                color: PitchTheme.onSurface,
-                fontSize: 14,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Text(
-            '${f?.runs ?? 0}',
-            style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              color: PitchTheme.primary,
-              fontSize: 14,
-            ),
-          ),
-          Text(
-            ' (${f?.balls ?? 0}b)',
-            style: const TextStyle(
-              fontWeight: FontWeight.w500,
-              color: PitchTheme.outline,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-    // Crease corrections (v1.3.4): single tap on a batsman's name
-    // gives him the strike; double tap replaces him at the crease
-    // (e.g. the wrong opener was selected). Only while this innings
-    // is being scored — a finished innings is corrected from the
-    // scorecard's Edit screen instead.
-    if (match.status != 'live' || inn.isComplete) return row;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () async {
-        if (setStrikeTo(inn, pid)) await _afterChange();
-      },
-      onDoubleTap: () => _replaceBatsman(pid),
-      child: row,
-    );
   }
 
   /// Double-tap on a batsman at the crease: pick the player who
@@ -1910,12 +1655,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
     } else {
       _snack('That batsman cannot be timed out');
     }
-  }
-
-  String _bowlerLine(InningsState inn) {
-    final f = inn.bowling[inn.currentBowlerId];
-    if (f == null) return '';
-    return '${oversText(f.legalBalls, inn.ballsPerOver)}-${f.maidens}-${f.runs}-${f.wickets}';
   }
 
   /// Mid-match Playing XI correction (v1.3.5): a player can join
@@ -2024,62 +1763,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
           },
           icon: const Icon(Icons.person_add, size: 18),
           label: const Text('Add player'),
-        ),
-      ],
-    );
-  }
-
-  Widget _thisOverRow(InningsState inn) {
-    final events = inn.events;
-    var legal = 0;
-    var start = 0;
-    for (var i = 0; i < events.length; i++) {
-      if (events[i].legalBall) {
-        legal++;
-        if (legal % inn.ballsPerOver == 1 && i > 0) start = i;
-        if (legal % inn.ballsPerOver == 0) start = i + 1;
-      }
-    }
-    final overEvents = events.sublist(start.clamp(0, events.length));
-    // Wrap, not Row (owner UI rule 2026-10-24): a wide-heavy over
-    // has more chips than a 360dp screen fits on one line — the
-    // chips must flow to the next line instead of overflowing.
-    return Wrap(
-      spacing: 0,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        const Text(
-          'This over: ',
-          style: TextStyle(
-            color: PitchTheme.outline,
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
-          ),
-        ),
-        ...overEvents.map(
-          (e) => Container(
-            margin: const EdgeInsets.only(right: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: e.isWicket
-                  ? PitchTheme.error
-                  : (e.batRuns >= 4 && e.extraType == 'none'
-                      ? PitchTheme.secondary
-                      : PitchTheme.surfaceContainerLow),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              e.display,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: (e.isWicket || (e.batRuns >= 4 && e.extraType == 'none'))
-                    ? Colors.white
-                    : PitchTheme.onSurface,
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -2274,266 +1957,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
-  Widget _scoringPad() {
-    Widget runBtn(String label, int runs) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: runs == 6
-                ? PitchTheme.primary
-                : (runs == 4
-                    ? PitchTheme.secondary
-                    : PitchTheme.surfaceContainerLowest),
-            foregroundColor: runs == 6
-                ? PitchTheme.tertiaryFixed
-                : (runs == 4 ? Colors.white : PitchTheme.onSurface),
-            side: (runs < 4)
-                ? const BorderSide(color: PitchTheme.outlineVariant, width: 1.2)
-                : null,
-            elevation: runs >= 4 ? 2 : 1,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          onPressed: () async {
-            double? sx, sy;
-            if (runs > 0) {
-              final p = await _plotShotDialog('$label runs — shot plot');
-              if (p == null) return;
-              if (p != const Offset(0, 0)) {
-                sx = p.dx;
-                sy = p.dy;
-              }
-            }
-            _record(BallInput(batRuns: runs, shotX: sx, shotY: sy));
-          },
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: runs == 6
-                  ? PitchTheme.tertiaryFixed
-                  : (runs == 4 ? Colors.white : PitchTheme.onSurface),
-            ),
-          ),
-        ),
-      ),
-    );
-    Widget extraBtn(String label, VoidCallback fn) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            backgroundColor: PitchTheme.surfaceContainerLowest,
-            foregroundColor: PitchTheme.onSurface,
-            side: const BorderSide(color: PitchTheme.outlineVariant, width: 1.2),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          onPressed: fn,
-          child: Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-          ),
-        ),
-      ),
-    );
-    return Column(
-      children: [
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            runBtn('0', 0),
-            runBtn('1', 1),
-            runBtn('2', 2),
-            runBtn('3', 3),
-          ],
-        ),
-        Row(
-          children: [
-            runBtn('4', 4),
-            runBtn('6', 6),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PitchTheme.surfaceContainerLowest,
-                    foregroundColor: PitchTheme.onSurface,
-                    side: const BorderSide(color: PitchTheme.outlineVariant, width: 1.2),
-                    elevation: 1,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () async {
-                    final input = await _ballDialog(
-                      title: 'Other runs',
-                      runsLabel: 'runs',
-                    );
-                    if (input != null) {
-                      _record(BallInput(batRuns: input.batRuns));
-                    }
-                  },
-                  child: const Text(
-                    'Other',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: PitchTheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PitchTheme.error,
-                    foregroundColor: Colors.white,
-                    elevation: 2,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () async {
-                    final input = await _ballDialog(
-                      title: inn.isFreeHit ? 'Wicket (Free Hit)' : 'Wicket',
-                      runsEditable: true,
-                      runsLabel: 'runs completed (run out)',
-                      wicketTypes: inn.isFreeHit
-                          ? const [
-                              'Run Out',
-                              'Obstructing the Field',
-                              'Hit the Ball Twice',
-                            ]
-                          : const [
-                              'Bowled',
-                              'Caught',
-                              'LBW',
-                              'Run Out',
-                              'Stumped',
-                              'Hit Wicket',
-                              'Mankad',
-                              'Retired Out',
-                              'Obstructing the Field',
-                              'Hit the Ball Twice',
-                              'Timed Out',
-                            ],
-                    );
-                    if (input != null && input.isWicket) {
-                      if (input.wicketType != 'runOut') input.batRuns = 0;
-                      final p = await _plotShotDialog('Wicket — shot plot');
-                      if (p == null) return;
-                      if (p != const Offset(0, 0)) {
-                        input.shotX = p.dx;
-                        input.shotY = p.dy;
-                      }
-                      _record(input);
-                    }
-                  },
-                  child: const Text('Wicket', style: TextStyle(fontSize: 16)),
-                ),
-              ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            extraBtn('Wide', () async {
-              final input = await _ballDialog(
-                title: 'Wide ball',
-                runsLabel: 'extra runs beyond penalty',
-                wicketTypes: const ['Stumped', 'Run Out'],
-              );
-              if (input != null) {
-                _record(
-                  BallInput(
-                    extraType: 'wide',
-                    extraRuns: input.batRuns,
-                    isWicket: input.isWicket,
-                    wicketType: input.wicketType,
-                    fielderId: input.fielderId,
-                    outPlayerId: input.outPlayerId,
-                  ),
-                );
-              }
-            }),
-            extraBtn('No Ball', () async {
-              final input = await _ballDialog(
-                title: 'No ball',
-                runsLabel: 'runs off the bat',
-                wicketTypes: const ['Run Out'],
-              );
-              if (input != null) {
-                _record(
-                  BallInput(
-                    extraType: 'noBall',
-                    batRuns: input.batRuns,
-                    extraRuns: input.extraRuns,
-                    isWicket: input.isWicket,
-                    wicketType: input.wicketType,
-                    fielderId: input.fielderId,
-                    outPlayerId: input.outPlayerId,
-                  ),
-                );
-              }
-            }),
-            extraBtn('Bye', () async {
-              final input = await _ballDialog(
-                title: 'Byes',
-                initialRuns: 1,
-                runsLabel: 'byes',
-                wicketTypes: const ['Run Out'],
-              );
-              if (input != null) {
-                _record(
-                  BallInput(
-                    extraType: 'bye',
-                    batRuns: input.batRuns,
-                    isWicket: input.isWicket,
-                    wicketType: input.wicketType,
-                    fielderId: input.fielderId,
-                    outPlayerId: input.outPlayerId,
-                  ),
-                );
-              }
-            }),
-            extraBtn('Leg Bye', () async {
-              final input = await _ballDialog(
-                title: 'Leg byes',
-                initialRuns: 1,
-                runsLabel: 'leg byes',
-                wicketTypes: const ['Run Out'],
-              );
-              if (input != null) {
-                _record(
-                  BallInput(
-                    extraType: 'legBye',
-                    batRuns: input.batRuns,
-                    isWicket: input.isWicket,
-                    wicketType: input.wicketType,
-                    fielderId: input.fielderId,
-                    outPlayerId: input.outPlayerId,
-                  ),
-                );
-              }
-            }),
-          ],
-        ),
-        const SizedBox(height: 4),
-      ],
-    );
-  }
 }
 
 /// Interactive empty wagon wheel used to plot where a shot went.

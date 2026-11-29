@@ -73,40 +73,11 @@ class _SummaryTab extends StatelessWidget {
             ),
             if (match.superOverInnings[i].events.isNotEmpty) ...[
               const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: [
-                    for (final e in match.superOverInnings[i].events)
-                      Container(
-                        margin: const EdgeInsets.only(right: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: e.isWicket
-                              ? PitchTheme.error
-                              : (e.batRuns >= 4 && e.extraType == 'none'
-                                    ? PitchTheme.secondary
-                                    : PitchTheme.surfaceContainerLow),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          e.display,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: (e.isWicket ||
-                                    (e.batRuns >= 4 && e.extraType == 'none'))
-                                ? Colors.white
-                                : PitchTheme.onSurface,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              ThisOverStrip(
+                events: match.superOverInnings[i].events,
+                label: '',
+                compact: true,
+                horizontalScroll: true,
               ),
             ],
           ],
@@ -1276,36 +1247,7 @@ class _SummaryTab extends StatelessWidget {
           ],
           if (overEvents.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text('This over: ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PitchTheme.outline)),
-                for (final e in overEvents)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: e.isWicket
-                          ? PitchTheme.error
-                          : (e.batRuns >= 4 && e.extraType == 'none'
-                              ? PitchTheme.secondary
-                              : PitchTheme.surfaceContainerLow),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      e.display,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: (e.isWicket || (e.batRuns >= 4 && e.extraType == 'none'))
-                            ? Colors.white
-                            : PitchTheme.onSurface,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            ThisOverStrip(events: overEvents, compact: true),
           ],
         ],
       ),

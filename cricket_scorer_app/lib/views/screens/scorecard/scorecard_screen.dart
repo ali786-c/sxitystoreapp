@@ -16,6 +16,7 @@ import 'package:cricket_scorer_app/core/constants/preset_team_logos.dart';
 import 'package:cricket_scorer_app/views/screens/scorecard/scorecard_edit_screen.dart';
 import 'package:cricket_scorer_app/views/screens/scoring/super_over_screen.dart';
 import 'package:cricket_scorer_app/views/screens/scoring/scoring_screen.dart';
+import 'package:cricket_scorer_app/views/widgets/ball_outcome_chip.dart';
 import 'package:cricket_scorer_app/views/widgets/charts.dart';
 import 'package:cricket_scorer_app/views/widgets/player_avatar.dart';
 import 'package:cricket_scorer_app/views/widgets/potm_picker.dart';

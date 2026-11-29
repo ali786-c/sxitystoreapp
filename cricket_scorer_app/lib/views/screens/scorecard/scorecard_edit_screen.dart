@@ -33,6 +33,7 @@ import 'package:cricket_scorer_app/services/storage/store.dart';
 import 'package:cricket_scorer_app/core/theme/theme.dart';
 import 'package:cricket_scorer_app/domain/tournament/tournament_engine.dart';
 import 'package:cricket_scorer_app/services/auth/auth_service.dart';
+import 'package:cricket_scorer_app/views/widgets/player_picker.dart';
 
 class _BatEdit {
   final TextEditingController runs = TextEditingController();
@@ -249,28 +250,13 @@ class _ScorecardEditScreenState extends State<ScorecardEditScreen> {
     String title,
     List<String> ids,
     String currentId,
-  ) {
-    return showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: ids.length,
-            itemBuilder: (c, i) => ListTile(
-              title: Text(nameOf(ids[i])),
-              trailing: ids[i] == currentId
-                  ? const Icon(Icons.check, color: kGold)
-                  : null,
-              onTap: () => Navigator.pop(c, ids[i]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  ) => showPlayerPickerDialog(
+    context,
+    title: title,
+    playerIds: ids,
+    nameOf: nameOf,
+    currentId: currentId,
+  );
 
   Future<void> _changeBatter(int idx, String fromId) async {
     final inn = _edit.innings[idx];
