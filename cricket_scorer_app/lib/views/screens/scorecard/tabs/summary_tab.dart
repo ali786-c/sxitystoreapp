@@ -14,6 +14,107 @@ class _SummaryTab extends StatelessWidget {
 
   String nameOf(String id) => store.playerName(id);
 
+  Widget _superOverSummaryCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: PitchTheme.cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.flash_on,
+                size: 16,
+                color: PitchTheme.secondary,
+              ),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Super Over Summary',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: PitchTheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < match.superOverInnings.length; i++) ...[
+            if (i > 0)
+              const Divider(height: 14, color: PitchTheme.surfaceContainerLow),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'R${i ~/ 2 + 1} • ${store.teamName(match.superOverInnings[i].battingTeamId)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: PitchTheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${match.superOverInnings[i].totalRuns}/${match.superOverInnings[i].wickets} '
+                  '(${oversText(match.superOverInnings[i].legalBalls, match.superOverInnings[i].ballsPerOver)} ov)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: PitchTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+            if (match.superOverInnings[i].events.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    for (final e in match.superOverInnings[i].events)
+                      Container(
+                        margin: const EdgeInsets.only(right: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: e.isWicket
+                              ? PitchTheme.error
+                              : (e.batRuns >= 4 && e.extraType == 'none'
+                                    ? PitchTheme.secondary
+                                    : PitchTheme.surfaceContainerLow),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          e.display,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: (e.isWicket ||
+                                    (e.batRuns >= 4 && e.extraType == 'none'))
+                                ? Colors.white
+                                : PitchTheme.onSurface,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final result = match.resultText.isNotEmpty
@@ -30,6 +131,10 @@ class _SummaryTab extends StatelessWidget {
             _inningsCard(inn),
             const SizedBox(height: 12),
           ],
+        if (match.superOverInnings.isNotEmpty) ...[
+          _superOverSummaryCard(),
+          const SizedBox(height: 12),
+        ],
         if (result.isNotEmpty)
           Container(
             padding: const EdgeInsets.all(14),

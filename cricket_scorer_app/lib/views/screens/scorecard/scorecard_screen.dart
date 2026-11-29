@@ -176,7 +176,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
             ),
             title: const Text('Match Centre'),
           actions: [
-            if (matchIsTied(match) && isScorer)
+            if (matchIsTied(match) &&
+                superOverWinnerId(match) == null &&
+                isScorer)
               IconButton(
                 icon: const Icon(Icons.flash_on, color: PitchTheme.secondary),
                 tooltip: 'Super Over',

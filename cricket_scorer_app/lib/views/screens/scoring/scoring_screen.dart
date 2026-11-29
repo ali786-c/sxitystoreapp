@@ -2189,7 +2189,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
               ),
               const SizedBox(height: 8),
               _momPicker(),
-              if (matchIsTied(match)) ...[
+              if (matchIsTied(match) && superOverWinnerId(match) == null) ...[
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   onPressed: () async {
@@ -2202,7 +2202,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     if (mounted) setState(() {});
                   },
                   icon: const Icon(Icons.flash_on),
-                  label: const Text('Play Super Over'),
+                  label: Text(
+                    match.superOverInnings.isEmpty
+                        ? 'Play Super Over'
+                        : 'Resume Super Over',
+                  ),
                 ),
               ],
               const SizedBox(height: 8),
