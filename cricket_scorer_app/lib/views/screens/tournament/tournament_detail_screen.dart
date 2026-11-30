@@ -2726,89 +2726,279 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<List<Team>> _searchRemoteTeams(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    try {
+      final client = CpanelApiClient();
+      await client.init();
+      final res = await client.searchTeams(q);
+      if (res['status'] == 'success' && res['data'] is List) {
+        final out = <Team>[];
+        for (final raw in (res['data'] as List)) {
+          if (raw is! Map) continue;
+          final map = raw.map((k, v) => MapEntry(k.toString(), v));
+          final payloadStr = map['team_payload']?.toString() ?? '';
+          if (payloadStr.isNotEmpty) {
+            try {
+              final decoded = jsonDecode(payloadStr);
+              if (decoded is Map<String, dynamic>) {
+                out.add(Team.fromJson(decoded));
+                continue;
+              }
+            } catch (_) {}
+          }
+          final id = map['id']?.toString() ?? '';
+          final name = map['name']?.toString() ?? '';
+          if (id.isNotEmpty && name.isNotEmpty) {
+            out.add(
+              Team(
+                id: id,
+                name: name,
+                shortCode: map['short_name']?.toString() ?? '',
+                logo: map['logo_base64']?.toString() ?? '',
+              ),
+            );
+          }
+        }
+        return out;
+      }
+    } catch (_) {}
+    return const [];
+  }
+
   Future<void> _showAddTeamToGroupDialog(
     String groupName,
     List<Team> enrolledTeams,
   ) async {
-    if (enrolledTeams.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enroll teams into the tournament first.')),
-      );
-      return;
-    }
     final current = Set<String>.from(tournament.groups[groupName] ?? const []);
+    final remoteMap = <String, Team>{};
+    var remoteResults = <Team>[];
+    var query = '';
+    var searchingRemote = false;
+    Timer? debounce;
+
+    String? findOtherGroup(String teamId) {
+      for (final entry in tournament.groups.entries) {
+        if (entry.key != groupName && entry.value.contains(teamId)) {
+          return entry.key;
+        }
+      }
+      return null;
+    }
+
     final saved = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, setD) => AlertDialog(
-          title: Text(
-            'Add Teams to $groupName',
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: enrolledTeams.length,
-              itemBuilder: (c, i) {
-                final team = enrolledTeams[i];
-                final checked = current.contains(team.id);
-                String? otherGroup;
-                for (final entry in tournament.groups.entries) {
-                  if (entry.key != groupName && entry.value.contains(team.id)) {
-                    otherGroup = entry.key;
-                    break;
-                  }
-                }
-                return CheckboxListTile(
-                  value: checked,
-                  activeColor: PitchTheme.secondary,
-                  title: Text(
-                    team.name,
+        builder: (c, setD) {
+          final q = query.trim().toLowerCase();
+          final byId = <String, Team>{
+            for (final t in enrolledTeams) t.id: t,
+            for (final t in store.teams) t.id: t,
+          };
+          for (final rt in remoteResults) {
+            remoteMap[rt.id] = rt;
+            byId.putIfAbsent(rt.id, () => rt);
+          }
+          final candidates = byId.values.where((t) {
+            if (q.isEmpty) return true;
+            return t.name.toLowerCase().contains(q) ||
+                t.teamCode.toLowerCase().contains(q);
+          }).toList()
+            ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+          return AlertDialog(
+            backgroundColor: PitchTheme.surfaceContainerLowest,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Add Teams to $groupName',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                   ),
-                  subtitle: otherGroup != null
-                      ? Text(
-                          'Currently in $otherGroup (will move)',
-                          style: const TextStyle(fontSize: 11, color: PitchTheme.outline),
-                        )
-                      : null,
-                  onChanged: (v) {
-                    setD(() {
-                      if (v == true) {
-                        current.add(team.id);
-                      } else {
-                        current.remove(team.id);
-                      }
-                    });
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(c, false);
+                    await _showCreateTeamForTournamentDialog(
+                      targetGroupName: groupName,
+                    );
                   },
-                );
-              },
+                  icon: const Icon(Icons.add, size: 16, color: PitchTheme.secondary),
+                  label: const Text(
+                    'New Team',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: PitchTheme.secondary,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    decoration: InputDecoration(
+                      hintText: 'Search local or online teams...',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      suffixIcon: searchingRemote
+                          ? const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : null,
+                      isDense: true,
+                      fillColor: PitchTheme.surfaceContainerLow,
+                      filled: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onChanged: (v) {
+                      setD(() => query = v);
+                      debounce?.cancel();
+                      if (v.trim().length < 2) {
+                        setD(() {
+                          remoteResults = [];
+                          searchingRemote = false;
+                        });
+                        return;
+                      }
+                      setD(() => searchingRemote = true);
+                      debounce = Timer(const Duration(milliseconds: 350), () async {
+                        final res = await _searchRemoteTeams(v);
+                        if (!c.mounted) return;
+                        setD(() {
+                          remoteResults = res;
+                          searchingRemote = false;
+                        });
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: candidates.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Text(
+                              searchingRemote
+                                  ? 'Searching online teams...'
+                                  : 'No matching teams found. Tap + New Team above to create one.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: PitchTheme.outline, fontSize: 12.5),
+                            ),
+                          )
+                        : ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: candidates.length,
+                            itemBuilder: (_, i) {
+                              final team = candidates[i];
+                              final otherGroup = findOtherGroup(team.id);
+                              final locked = otherGroup != null;
+                              final checked = !locked && current.contains(team.id);
+                              final isRemoteOnly =
+                                  remoteMap.containsKey(team.id) &&
+                                  store.teamById(team.id) == null;
+                              return CheckboxListTile(
+                                value: checked,
+                                activeColor: PitchTheme.secondary,
+                                title: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        team.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: locked
+                                              ? PitchTheme.outline
+                                              : PitchTheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isRemoteOnly)
+                                      const Padding(
+                                        padding: EdgeInsets.only(left: 6),
+                                        child: Icon(
+                                          Icons.cloud_download_outlined,
+                                          size: 15,
+                                          color: PitchTheme.secondary,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                subtitle: locked
+                                    ? Text(
+                                        'Already in $otherGroup',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: PitchTheme.error,
+                                        ),
+                                      )
+                                    : null,
+                                onChanged: locked
+                                    ? null
+                                    : (v) {
+                                        setD(() {
+                                          if (v == true) {
+                                            current.add(team.id);
+                                          } else {
+                                            current.remove(team.id);
+                                          }
+                                        });
+                                      },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: PitchTheme.primary),
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
       ),
     );
+    debounce?.cancel();
     if (saved != true) return;
-    // Remove selected teams from any other group so a team belongs to at most 1 group
-    for (final entry in tournament.groups.entries) {
-      if (entry.key != groupName) {
-        entry.value.removeWhere((id) => current.contains(id));
+
+    // Persist any newly picked remote teams and auto-enroll into tournament
+    for (final tid in current) {
+      if (store.teamById(tid) == null && remoteMap.containsKey(tid)) {
+        await store.upsertTeam(remoteMap[tid]!);
+      }
+      if (!tournament.teamIds.contains(tid)) {
+        tournament.teamIds.add(tid);
       }
     }
-    tournament.groups[groupName] = current.toList();
+    // Enforce strict single-group rule: filter out any ID already in another group
+    final safeIds = current.where((id) => findOtherGroup(id) == null).toList();
+    tournament.groups[groupName] = safeIds;
     await store.persistTournamentsOnly();
     _triggerCloudSync();
     if (mounted) setState(() {});
@@ -3440,7 +3630,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     }
   }
 
-  Future<void> _showCreateTeamForTournamentDialog() async {
+  Future<void> _showCreateTeamForTournamentDialog({
+    String? targetGroupName,
+  }) async {
     if (!isTournamentOwner) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Only the tournament creator can add new teams.')),
@@ -3454,9 +3646,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       builder: (c) => AlertDialog(
         backgroundColor: PitchTheme.surfaceContainerLowest,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Create & Enroll New Team',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        title: Text(
+          targetGroupName != null
+              ? 'Create Team & Add to $targetGroupName'
+              : 'Create & Enroll New Team',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3499,14 +3693,27 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       await store.upsertTeam(newTeam);
       if (!tournament.teamIds.contains(newTeam.id)) {
         tournament.teamIds.add(newTeam.id);
-        await store.persistTournamentsOnly();
       }
+      if (targetGroupName != null &&
+          tournament.groups.containsKey(targetGroupName)) {
+        final list = tournament.groups[targetGroupName]!;
+        if (!list.contains(newTeam.id)) {
+          list.add(newTeam.id);
+        }
+      }
+      await store.persistTournamentsOnly();
       _triggerCloudSync();
 
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Team "${newTeam.name}" created and enrolled into tournament!')),
+          SnackBar(
+            content: Text(
+              targetGroupName != null
+                  ? 'Team "${newTeam.name}" created and added to $targetGroupName!'
+                  : 'Team "${newTeam.name}" created and enrolled into tournament!',
+            ),
+          ),
         );
       }
     }
