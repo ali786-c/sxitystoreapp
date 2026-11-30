@@ -2590,7 +2590,7 @@ class _HomeScreenState extends State<HomeScreen>
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                onTap: () => widget.onSelectTab(2),
+                onTap: () => _push(TournamentsScreen(store: store)),
               ),
             ),
           ],
