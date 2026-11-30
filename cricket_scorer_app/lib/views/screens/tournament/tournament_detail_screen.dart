@@ -1300,6 +1300,25 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
     if (generated != true) return;
 
+    if (tournament.format != 'Knockout' && tournament.groups.isNotEmpty) {
+      final invalid = tournament.groups.entries
+          .where((e) => e.value.length < 2)
+          .map((e) => e.key)
+          .toList();
+      if (invalid.isNotEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Add at least 2 teams to ${invalid.join(', ')} in the Teams tab before generating fixtures.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
     final List<Match> fixtures;
     if (tournament.format == 'Knockout') {
       fixtures = generateKnockoutFixtures(
@@ -1611,9 +1630,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       ..sort((a, b) => a.dateIso.compareTo(b.dateIso));
 
     final playoffFixtures = playoffMatchesOf(tournament.id, store.matches);
+    final isKnockout = tournament.format == 'Knockout';
 
     return DefaultTabController(
-      length: 6,
+      length: isKnockout ? 5 : 6,
       initialIndex: 0,
       child: Scaffold(
         backgroundColor: PitchTheme.surface,
@@ -1668,21 +1688,21 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             preferredSize: const Size.fromHeight(48),
             child: Container(
               color: PitchTheme.surface,
-              child: const TabBar(
+              child: TabBar(
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 indicatorColor: PitchTheme.primary,
                 indicatorWeight: 3,
                 labelColor: PitchTheme.primary,
                 unselectedLabelColor: PitchTheme.outline,
-                labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                 tabs: [
-                  Tab(text: 'Fixtures'),
-                  Tab(text: 'Points Table'),
-                  Tab(text: 'Bracket'),
-                  Tab(text: 'Teams & Squads'),
-                  Tab(text: 'Leaderboards'),
-                  Tab(text: 'Overview & Rules'),
+                  const Tab(text: 'Fixtures'),
+                  if (!isKnockout) const Tab(text: 'Points Table'),
+                  const Tab(text: 'Bracket'),
+                  const Tab(text: 'Teams & Squads'),
+                  const Tab(text: 'Leaderboards'),
+                  const Tab(text: 'Overview & Rules'),
                 ],
               ),
             ),
@@ -1720,8 +1740,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             // Tab 1: Fixtures (hero banner is exclusively in this tab)
             _buildFixturesTab(leagueFixtures, playoffFixtures),
 
-            // Tab 2: Points Table
-            _buildPointsTableTab(rows, qualifierIds),
+            // Tab 2: Points Table (hidden in Knockout mode)
+            if (!isKnockout) _buildPointsTableTab(rows, qualifierIds),
 
             // Tab 3: Knockout / Playoff Bracket
             _BracketTab(
@@ -1914,6 +1934,115 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     );
   }
 
+  Widget _buildTournamentFlowCard(List<Match> playoffFixtures) {
+    final anyPlayoffStarted = playoffFixtures.any(
+      (m) => m.status == 'live' || m.status == 'completed',
+    );
+    final options = [
+      ('semis', 'League → Semis → Final'),
+      ('page', 'League → Playoffs → Final'),
+      ('direct_final', 'League → Direct Final'),
+      ('none', 'League Only (#1 Wins)'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: PitchTheme.cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.route_outlined,
+                  size: 17,
+                  color: PitchTheme.secondary,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'TOURNAMENT FLOW',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.7,
+                      color: PitchTheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (tournament.groups.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: PitchTheme.secondaryContainer.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${tournament.groups.length} Groups',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: PitchTheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  for (var i = 0; i < options.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(options[i].$2),
+                      selected: tournament.playoffFormat == options[i].$1,
+                      selectedColor: PitchTheme.primary,
+                      backgroundColor: PitchTheme.surfaceContainerLow,
+                      showCheckmark: false,
+                      labelStyle: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: tournament.playoffFormat == options[i].$1
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: tournament.playoffFormat == options[i].$1
+                            ? PitchTheme.tertiaryFixed
+                            : PitchTheme.onSurface,
+                      ),
+                      onSelected: (!isTournamentOwner || anyPlayoffStarted)
+                          ? null
+                          : (selected) async {
+                              if (!selected) return;
+                              tournament.playoffFormat = options[i].$1;
+                              await store.persistTournamentsOnly();
+                              _triggerCloudSync();
+                              await _runPlayoffUpdate();
+                              if (mounted) setState(() {});
+                            },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (anyPlayoffStarted) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'Flow locked because playoffs have already started.',
+                style: TextStyle(fontSize: 11, color: PitchTheme.outline),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildFixturesTab(List<Match> leagueFixtures, List<Match> playoffFixtures) {
     return RefreshIndicator(
       onRefresh: _runPlayoffUpdate,
@@ -1925,6 +2054,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
         children: [
         // Tournament Hero Header Banner (displayed exclusively on Fixtures tab)
         _buildTournamentHeroBanner(),
+        if (tournament.format != 'Knockout') ...[
+          const SizedBox(height: 12),
+          _buildTournamentFlowCard(playoffFixtures),
+        ],
         const SizedBox(height: 14),
 
         Padding(
@@ -2548,6 +2681,287 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   // TAB 3: TEAMS & SQUADS MANAGEMENT
   // ---------------------------------------------------------------------------
 
+  Future<void> _showCreateGroupDialog() async {
+    final nextLetter = String.fromCharCode(65 + tournament.groups.length);
+    final ctrl = TextEditingController(text: 'Group $nextLetter');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Create Group', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Group name',
+            hintText: 'e.g. Group A',
+            filled: true,
+            fillColor: PitchTheme.surfaceContainerLow,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, ctrl.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    if (tournament.groups.containsKey(name)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$name already exists.')),
+        );
+      }
+      return;
+    }
+    tournament.groups[name] = [];
+    await store.persistTournamentsOnly();
+    _triggerCloudSync();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showAddTeamToGroupDialog(
+    String groupName,
+    List<Team> enrolledTeams,
+  ) async {
+    if (enrolledTeams.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enroll teams into the tournament first.')),
+      );
+      return;
+    }
+    final current = Set<String>.from(tournament.groups[groupName] ?? const []);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setD) => AlertDialog(
+          title: Text(
+            'Add Teams to $groupName',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: enrolledTeams.length,
+              itemBuilder: (c, i) {
+                final team = enrolledTeams[i];
+                final checked = current.contains(team.id);
+                String? otherGroup;
+                for (final entry in tournament.groups.entries) {
+                  if (entry.key != groupName && entry.value.contains(team.id)) {
+                    otherGroup = entry.key;
+                    break;
+                  }
+                }
+                return CheckboxListTile(
+                  value: checked,
+                  activeColor: PitchTheme.secondary,
+                  title: Text(
+                    team.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: otherGroup != null
+                      ? Text(
+                          'Currently in $otherGroup (will move)',
+                          style: const TextStyle(fontSize: 11, color: PitchTheme.outline),
+                        )
+                      : null,
+                  onChanged: (v) {
+                    setD(() {
+                      if (v == true) {
+                        current.add(team.id);
+                      } else {
+                        current.remove(team.id);
+                      }
+                    });
+                  },
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    // Remove selected teams from any other group so a team belongs to at most 1 group
+    for (final entry in tournament.groups.entries) {
+      if (entry.key != groupName) {
+        entry.value.removeWhere((id) => current.contains(id));
+      }
+    }
+    tournament.groups[groupName] = current.toList();
+    await store.persistTournamentsOnly();
+    _triggerCloudSync();
+    if (mounted) setState(() {});
+  }
+
+  Widget _buildGroupsSection(List<Team> enrolledTeams) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: PitchTheme.cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.workspaces_outline, size: 17, color: PitchTheme.secondary),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Groups (Optional)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: PitchTheme.onSurface,
+                  ),
+                ),
+              ),
+              if (isTournamentOwner)
+                TextButton.icon(
+                  onPressed: _showCreateGroupDialog,
+                  icon: const Icon(Icons.add, size: 16, color: PitchTheme.secondary),
+                  label: const Text(
+                    'Create Group',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      color: PitchTheme.secondary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (tournament.groups.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Text(
+                'No groups created — matches will run in a single league table. Create groups if you want Group A / Group B pools.',
+                style: TextStyle(fontSize: 12, color: PitchTheme.outline),
+              ),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            for (final entry in tournament.groups.entries) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: PitchTheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: PitchTheme.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${entry.key} (${entry.value.length} teams)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: PitchTheme.primary,
+                            ),
+                          ),
+                        ),
+                        if (isTournamentOwner) ...[
+                          TextButton(
+                            onPressed: () =>
+                                _showAddTeamToGroupDialog(entry.key, enrolledTeams),
+                            child: const Text(
+                              '+ Add Team',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: PitchTheme.secondary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: PitchTheme.error,
+                            ),
+                            tooltip: 'Delete group',
+                            onPressed: () async {
+                              tournament.groups.remove(entry.key);
+                              await store.persistTournamentsOnly();
+                              _triggerCloudSync();
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (entry.value.isEmpty)
+                      const Text(
+                        'No teams added yet',
+                        style: TextStyle(fontSize: 11.5, color: PitchTheme.outline),
+                      )
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final tid in entry.value)
+                            Chip(
+                              label: Text(
+                                store.teamName(tid),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              backgroundColor: PitchTheme.surfaceContainerLowest,
+                              deleteIcon: isTournamentOwner
+                                  ? const Icon(Icons.close, size: 15)
+                                  : null,
+                              onDeleted: isTournamentOwner
+                                  ? () async {
+                                      entry.value.remove(tid);
+                                      await store.persistTournamentsOnly();
+                                      _triggerCloudSync();
+                                      if (mounted) setState(() {});
+                                    }
+                                  : null,
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildTeamsTab() {
     final enrolledTeamIds = tournament.teamIds;
     final enrolledTeams = enrolledTeamIds
@@ -2633,6 +3047,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
           ],
         ),
         const SizedBox(height: 12),
+
+        if (tournament.format != 'Knockout') ...[
+          _buildGroupsSection(enrolledTeams),
+          const SizedBox(height: 14),
+        ],
 
         if (enrolledTeams.isEmpty)
           Container(
