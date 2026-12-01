@@ -392,6 +392,7 @@ class _PublishedTournamentScreenState
   // ---------- Points table (read-only, same engine as the owner) --
 
   Widget _pointsTab(PublishedTournament pub) {
+    final grouped = groupPointsTables(pub.tournament, pub.matches);
     final rows = leaguePointsTable(pub.tournament, pub.matches);
     if (rows.isEmpty) {
       return const EmptyState(
@@ -400,50 +401,72 @@ class _PublishedTournamentScreenState
         subtitle: 'The points table appears once teams are set.',
       );
     }
+
+    Widget buildTable(List<PointsRow> tableRows) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: DataTable(
+        columnSpacing: 12,
+        columns: const [
+          DataColumn(label: Text('#')),
+          DataColumn(label: Text('Team')),
+          DataColumn(label: Text('P')),
+          DataColumn(label: Text('W')),
+          DataColumn(label: Text('L')),
+          DataColumn(label: Text('T')),
+          DataColumn(label: Text('NR')),
+          DataColumn(label: Text('Pts')),
+          DataColumn(label: Text('NRR')),
+        ],
+        rows: [
+          for (var i = 0; i < tableRows.length; i++)
+            DataRow(
+              cells: [
+                DataCell(Text('${i + 1}')),
+                DataCell(Text(pub.teamName(tableRows[i].teamId))),
+                DataCell(Text('${tableRows[i].played}')),
+                DataCell(Text('${tableRows[i].won}')),
+                DataCell(Text('${tableRows[i].lost}')),
+                DataCell(Text('${tableRows[i].tied}')),
+                DataCell(Text('${tableRows[i].noResult}')),
+                DataCell(
+                  Text(
+                    '${tableRows[i].points}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: PitchTheme.secondary,
+                    ),
+                  ),
+                ),
+                DataCell(Text(tableRows[i].nrr.toStringAsFixed(3))),
+              ],
+            ),
+        ],
+      ),
+    );
+
     return ListView(
+      physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.all(10),
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columnSpacing: 12,
-            columns: const [
-              DataColumn(label: Text('#')),
-              DataColumn(label: Text('Team')),
-              DataColumn(label: Text('P')),
-              DataColumn(label: Text('W')),
-              DataColumn(label: Text('L')),
-              DataColumn(label: Text('T')),
-              DataColumn(label: Text('NR')),
-              DataColumn(label: Text('Pts')),
-              DataColumn(label: Text('NRR')),
-            ],
-            rows: [
-              for (var i = 0; i < rows.length; i++)
-                DataRow(
-                  cells: [
-                    DataCell(Text('${i + 1}')),
-                    DataCell(Text(pub.teamName(rows[i].teamId))),
-                    DataCell(Text('${rows[i].played}')),
-                    DataCell(Text('${rows[i].won}')),
-                    DataCell(Text('${rows[i].lost}')),
-                    DataCell(Text('${rows[i].tied}')),
-                    DataCell(Text('${rows[i].noResult}')),
-                    DataCell(
-                      Text(
-                        '${rows[i].points}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: kCyan,
-                        ),
-                      ),
-                    ),
-                    DataCell(Text(rows[i].nrr.toStringAsFixed(3))),
-                  ],
+        if (pub.tournament.groups.isNotEmpty) ...[
+          for (final entry in grouped.entries) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+              child: Text(
+                entry.key.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: PitchTheme.primary,
                 ),
-            ],
-          ),
-        ),
+              ),
+            ),
+            buildTable(entry.value),
+            const SizedBox(height: 12),
+          ],
+        ] else
+          buildTable(rows),
         const Padding(
           padding: EdgeInsets.only(top: 8),
           child: Text(

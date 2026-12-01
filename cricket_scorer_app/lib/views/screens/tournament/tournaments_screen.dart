@@ -949,6 +949,19 @@ Future<Tournament?> showTournamentEditDialog(
     existing.groups = {};
   } else if (existing.groups.isEmpty) {
     existing.groups = {'Group A': List<String>.from(selectedTeamIds)};
+  } else {
+    final selectedSet = selectedTeamIds.toSet();
+    final alreadyGrouped = <String>{};
+    for (final list in existing.groups.values) {
+      list.removeWhere((id) => !selectedSet.contains(id));
+      alreadyGrouped.addAll(list);
+    }
+    final firstGroup = existing.groups.values.first;
+    for (final id in selectedTeamIds) {
+      if (!alreadyGrouped.contains(id)) {
+        firstGroup.add(id);
+      }
+    }
   }
   existing.pointsPerWin = pointsPerWin;
   existing.pointsPerTie = pointsPerTie;
@@ -975,6 +988,7 @@ class TournamentCard extends StatelessWidget {
   final Tournament tournament;
   final int teamCount;
   final int matchCount;
+  final int doneCount;
   final bool loggedIn;
   final bool isOwner;
   final VoidCallback onTap;
@@ -987,6 +1001,7 @@ class TournamentCard extends StatelessWidget {
     required this.tournament,
     required this.teamCount,
     required this.matchCount,
+    this.doneCount = 0,
     required this.loggedIn,
     this.isOwner = true,
     required this.onTap,
@@ -998,7 +1013,6 @@ class TournamentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = tournament;
-    final doneCount = t.qualificationFinalized ? matchCount : 0;
     final progress = matchCount > 0 ? (doneCount / matchCount).clamp(0.0, 1.0) : 0.0;
 
     return Container(
@@ -1622,13 +1636,23 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                       itemBuilder: (context, i) {
                         final t = list[i];
                         final teamCount = t.teamIds.length;
-                        final matchCount = store.matches.where((m) => m.tournamentId == t.id).length;
+                        final tMatches = store.matches.where((m) => m.tournamentId == t.id).toList();
+                        final matchCount = tMatches.length;
+                        final doneCount = tMatches
+                            .where(
+                              (m) =>
+                                  m.status == 'completed' ||
+                                  m.status == 'noResult' ||
+                                  m.status == 'cancelled',
+                            )
+                            .length;
                         final isOwner = !AuthService().isRestrictedGuest &&
                             (t.creatorId.isNotEmpty ? (uid.isNotEmpty && t.creatorId == uid) : true);
                         return TournamentCard(
                           tournament: t,
                           teamCount: teamCount,
                           matchCount: matchCount,
+                          doneCount: doneCount,
                           loggedIn: loggedIn,
                           isOwner: isOwner,
                           onTogglePublish: () => _togglePublish(t),

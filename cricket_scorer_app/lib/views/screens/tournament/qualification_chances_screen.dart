@@ -63,6 +63,7 @@ class _QualificationChancesScreenState
   Store get store => widget.store;
 
   String? _tournamentId;
+  String? _groupName;
   String? _selectedTeamId;
   final Map<int, QualOutcome> _fixed = {};
 
@@ -103,6 +104,12 @@ class _QualificationChancesScreenState
   List<PointsRow> get _rows {
     final t = _tournament;
     if (t == null) return const [];
+    if (t.groups.length >= 2) {
+      final key = (_groupName != null && t.groups.containsKey(_groupName))
+          ? _groupName!
+          : t.groups.keys.first;
+      return groupPointsTables(t, store.matches)[key] ?? const [];
+    }
     return leaguePointsTable(t, store.matches);
   }
 
@@ -123,7 +130,7 @@ class _QualificationChancesScreenState
     final inputs = [
       for (final r in rows) QualTeamInput(teamId: r.teamId, points: r.points, nrr: r.nrr),
     ];
-    final key = _tournamentId ?? '';
+    final key = '${_tournamentId ?? ''}|${_groupName ?? ''}';
     if (_analysisKey != key) {
       _analysis = analyzeQualification(teams: inputs, fixtures: rem);
       _analysisKey = key;
@@ -204,6 +211,34 @@ class _QualificationChancesScreenState
             'This simulation is for forecasting only — official standings and matches remain unchanged.',
             style: TextStyle(color: PitchTheme.outline, fontSize: 12.5),
           ),
+          if (t != null && t.groups.length >= 2) ...[
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  for (final g in t.groups.keys)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(g),
+                        selected: (_groupName ?? t.groups.keys.first) == g,
+                        onSelected: (v) {
+                          if (v) {
+                            setState(() {
+                              _groupName = g;
+                              _selectedTeamId = null;
+                              _fixed.clear();
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (analysis != null && analysis.isApproximate) ...[
             const SizedBox(height: 6),
             const Text(

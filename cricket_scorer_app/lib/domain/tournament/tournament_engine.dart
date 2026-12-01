@@ -329,13 +329,30 @@ Future<PlayoffUpdate> applyPlayoffUpdate(
   List<String> finalQ = [];
   if (t.format != 'Knockout' && finalized) {
     if (league.isNotEmpty) {
-      if (t.groups.length >= 2 && spots >= 4) {
-        // Multi-group qualification: take top (spots ~/ groups.length) per group
-        final perGroup = (spots / t.groups.length).ceil();
+      if (t.groups.length >= 2 && spots >= t.groups.length) {
+        // Multi-group qualification: guarantee top (spots ~/ groups) per group first,
+        // then fill remaining wildcard spots by highest points / NRR across groups.
         final gTables = groupPointsTables(t, all);
+        final basePerGroup = spots ~/ gTables.length;
         final picked = <String>[];
+        final leftovers = <PointsRow>[];
         for (final gRows in gTables.values) {
-          picked.addAll(gRows.take(perGroup).map((r) => r.teamId));
+          picked.addAll(gRows.take(basePerGroup).map((r) => r.teamId));
+          if (gRows.length > basePerGroup) {
+            leftovers.addAll(gRows.skip(basePerGroup));
+          }
+        }
+        if (picked.length < spots && leftovers.isNotEmpty) {
+          leftovers.sort((a, b) {
+            final p = b.points.compareTo(a.points);
+            if (p != 0) return p;
+            final n = b.nrr.compareTo(a.nrr);
+            if (n != 0) return n;
+            return b.won.compareTo(a.won);
+          });
+          picked.addAll(
+            leftovers.take(spots - picked.length).map((r) => r.teamId),
+          );
         }
         finalQ = picked.take(spots).toList();
       } else {

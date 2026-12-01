@@ -202,6 +202,52 @@ void main() {
       expect(fin.teamBId.isNotEmpty, isTrue);
     });
 
+    test('3-Group tournament with 4 playoff spots qualifies A1, B1, C1 plus best runner-up', () async {
+      final store = Store();
+      await store.load();
+      final teamIds = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
+      for (final id in teamIds) {
+        await store.upsertTeam(Team(id: id, name: id.toUpperCase()));
+      }
+      final t = Tournament(
+        id: 'grp3_t',
+        name: '3-Group Cup',
+        teamIds: teamIds,
+        format: 'League + Playoffs',
+        playoffFormat: 'semis',
+        groups: {
+          'Group A': ['a1', 'a2'],
+          'Group B': ['b1', 'b2'],
+          'Group C': ['c1', 'c2'],
+        },
+        oversLimit: 8,
+      );
+      await store.upsertTournament(t);
+
+      final fixtures = generateGroupStageFixtures(
+        tournamentId: t.id,
+        groups: t.groups,
+        oversLimit: 8,
+      );
+      expect(fixtures.length, 3);
+      for (final f in fixtures) {
+        await store.upsertMatch(f);
+      }
+
+      // Group A: a1 beats a2 by 10 runs
+      finishMatch(fixtures[0], runsA: 80, runsB: 70, store: store);
+      // Group B: b1 beats b2 by 5 runs
+      finishMatch(fixtures[1], runsA: 75, runsB: 70, store: store);
+      // Group C: c1 beats c2 by 40 runs (c2 is worst NRR, a2 is best runner-up? Actually b2 has -0.625, a2 has -1.25 -> b2 is best runner-up!)
+      finishMatch(fixtures[2], runsA: 110, runsB: 70, store: store);
+
+      await applyPlayoffUpdate(store, t.id);
+      expect(t.qualificationFinalized, isTrue);
+      expect(t.qualifiedTeamIds.length, 4);
+      // Must include all 3 group winners: a1, b1, c1, plus best runner-up b2!
+      expect(t.qualifiedTeamIds.toSet(), {'a1', 'b1', 'c1', 'b2'});
+    });
+
     test('Legacy Tournament & Match JSON decodes cleanly with safe defaults', () {
       final t = Tournament.fromJson({'id': 'old_t', 'name': 'Legacy Cup'});
       expect(t.groups, isEmpty);
