@@ -919,6 +919,7 @@ Future<Tournament?> showTournamentEditDialog(
       oversLimit: oversLimit,
       format: isKnockout ? 'Knockout' : 'League + Playoffs',
       playoffFormat: isKnockout ? 'none' : playoffFormat,
+      groups: isKnockout ? {} : {'Group A': List<String>.from(selectedTeamIds)},
       pointsPerWin: pointsPerWin,
       pointsPerTie: pointsPerTie,
       pointsPerNoResult: pointsPerTie,
@@ -946,6 +947,8 @@ Future<Tournament?> showTournamentEditDialog(
   existing.playoffFormat = isKnockout ? 'none' : playoffFormat;
   if (isKnockout) {
     existing.groups = {};
+  } else if (existing.groups.isEmpty) {
+    existing.groups = {'Group A': List<String>.from(selectedTeamIds)};
   }
   existing.pointsPerWin = pointsPerWin;
   existing.pointsPerTie = pointsPerTie;

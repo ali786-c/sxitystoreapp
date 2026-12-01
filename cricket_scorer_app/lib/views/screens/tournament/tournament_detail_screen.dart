@@ -63,6 +63,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     super.initState();
     store.addListener(_onStoreChanged);
     NavMemory.save('tournament', tournament.id);
+    if (tournament.format != 'Knockout' && tournament.groups.isEmpty) {
+      tournament.groups = {'Group A': List<String>.from(tournament.teamIds)};
+      store.persistTournamentsOnly();
+    }
     _runPlayoffUpdate();
     _startLiveTournamentPolling();
   }
@@ -2999,6 +3003,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     // Enforce strict single-group rule: filter out any ID already in another group
     final safeIds = current.where((id) => findOtherGroup(id) == null).toList();
     tournament.groups[groupName] = safeIds;
+    tournament.teamIds =
+        tournament.groups.values.expand((ids) => ids).toSet().toList();
     await store.persistTournamentsOnly();
     _triggerCloudSync();
     if (mounted) setState(() {});
@@ -3017,7 +3023,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
-                  'Groups (Optional)',
+                  'Groups',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 14,
@@ -3091,20 +3097,25 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                               ),
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              size: 18,
-                              color: PitchTheme.error,
+                          if (tournament.groups.length > 1)
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                                color: PitchTheme.error,
+                              ),
+                              tooltip: 'Delete group',
+                              onPressed: () async {
+                                tournament.groups.remove(entry.key);
+                                tournament.teamIds = tournament.groups.values
+                                    .expand((ids) => ids)
+                                    .toSet()
+                                    .toList();
+                                await store.persistTournamentsOnly();
+                                _triggerCloudSync();
+                                if (mounted) setState(() {});
+                              },
                             ),
-                            tooltip: 'Delete group',
-                            onPressed: () async {
-                              tournament.groups.remove(entry.key);
-                              await store.persistTournamentsOnly();
-                              _triggerCloudSync();
-                              if (mounted) setState(() {});
-                            },
-                          ),
                         ],
                       ],
                     ),
@@ -3134,6 +3145,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                               onDeleted: isTournamentOwner
                                   ? () async {
                                       entry.value.remove(tid);
+                                      tournament.teamIds = tournament.groups.values
+                                          .expand((ids) => ids)
+                                          .toSet()
+                                          .toList();
                                       await store.persistTournamentsOnly();
                                       _triggerCloudSync();
                                       if (mounted) setState(() {});
@@ -3195,7 +3210,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
               ],
             ),
-            if (isTournamentOwner) ...[
+            if (isTournamentOwner && tournament.format == 'Knockout') ...[
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -3271,38 +3286,42 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Add existing teams or create new squads to start generating fixtures and tracking standings.',
+                Text(
+                  tournament.format == 'Knockout'
+                      ? 'Add existing teams or create new squads to generate your knockout bracket.'
+                      : "Tap '+ Add Team' inside a group above to search, create, or add teams.",
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: PitchTheme.outline),
+                  style: const TextStyle(fontSize: 12.5, color: PitchTheme.outline),
                 ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: PitchTheme.primary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                if (tournament.format == 'Knockout') ...[
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: PitchTheme.primary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.playlist_add, size: 16),
+                        label: const Text('Enroll Existing Teams'),
+                        onPressed: _showEnrollTeamsDialog,
                       ),
-                      icon: const Icon(Icons.playlist_add, size: 16),
-                      label: const Text('Enroll Existing Teams'),
-                      onPressed: _showEnrollTeamsDialog,
-                    ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: PitchTheme.primary,
-                        side: const BorderSide(color: PitchTheme.outlineVariant),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: PitchTheme.primary,
+                          side: const BorderSide(color: PitchTheme.outlineVariant),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Create New Team'),
+                        onPressed: _showCreateTeamForTournamentDialog,
                       ),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Create New Team'),
-                      onPressed: _showCreateTeamForTournamentDialog,
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ),
           )
